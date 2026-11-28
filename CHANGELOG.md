@@ -22,6 +22,8 @@ The format is based on [Keep a Changelog], and this project adheres to
 
 - The global `users` now also take the PRs they review, so PRs waiting for your review appear
   on your dashboards.
+- The repo chips stay on one line. When the line is too narrow they shrink together, and hover
+  or keyboard focus opens a shrunk chip at its full width.
 
 ### Fixed
 
