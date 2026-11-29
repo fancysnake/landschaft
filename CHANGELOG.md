@@ -14,6 +14,8 @@ The format is based on [Keep a Changelog], and this project adheres to
 
 ### Fixed
 
+- A tab the user returns to shows the repos switched on or off in another tab, in the chips and
+  on the board. A switch in that tab no longer undoes the switch made in the other one.
 - `has:pr` and the `PR open` pill hold for the open issues above an issue that an open PR
   closes also when a closed issue in that chain was never synced. The sync now fetches such an
   issue once, so the result no longer depends on when the cache was built.

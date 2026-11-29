@@ -5,7 +5,7 @@ import type { SyncStatus } from "../pacts/sync";
 import type { Board, Card, Filters, Inbox, NavData } from "../pacts/views";
 import type { SyncRequest } from "../pacts/web";
 
-import { hiddenReposCookie } from "../pacts/web";
+import { HIDDEN_REPOS_COOKIE, hiddenRepos, hiddenReposCookie } from "../pacts/web";
 
 /** Tells the islands on this page that the config was saved. */
 export const CONFIG_SAVED = "landschaft:config-saved";
@@ -19,6 +19,15 @@ export function saveHidden(repos: string[]): void {
   // into the view requests once someone switches off more repos than fit.
   document.cookie = hiddenReposCookie(repos);
   window.dispatchEvent(new Event(REPOS_SWITCHED));
+}
+
+/** The repos switched off in this browser, as the cookie lists them now. */
+export function readHidden(): string[] {
+  const prefix = `${HIDDEN_REPOS_COOKIE}=`;
+  const pair = document.cookie.split("; ").find((entry) => entry.startsWith(prefix));
+  return hiddenRepos({
+    get: () => (pair ? { value: decodeURIComponent(pair.slice(prefix.length)) } : undefined),
+  });
 }
 
 export interface BoardResponse {
