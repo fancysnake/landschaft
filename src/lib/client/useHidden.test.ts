@@ -3,7 +3,7 @@ import { act } from "react";
 
 import { renderHook } from "../__fixtures__/renderHook";
 import { hiddenReposCookie } from "../pacts/web";
-import { readHidden, REPOS_SWITCHED } from "./api";
+import { readHiddenCookie, REPOS_SWITCHED, saveHidden } from "./api";
 import { useHidden } from "./useHidden";
 
 const { result, render } = renderHook(useHidden);
@@ -19,7 +19,7 @@ describe("useHidden", () => {
   const switched = vi.fn<() => void>();
 
   beforeEach(() => {
-    document.cookie = hiddenReposCookie([]);
+    saveHidden([]);
     switched.mockClear();
     window.addEventListener(REPOS_SWITCHED, switched);
     onTestFinished(() => window.removeEventListener(REPOS_SWITCHED, switched));
@@ -36,12 +36,12 @@ describe("useHidden", () => {
     await render([]);
     await returnAfter(["acme/x"]);
     await act(async () => result.current[1]([...result.current[0], "acme/y"]));
-    expect(readHidden()).toEqual(["acme/x", "acme/y"]);
+    expect(readHiddenCookie()).toBe("acme/x,acme/y");
   });
 
-  it("leaves the views alone when no other tab switched a repo", async () => {
-    await render(["acme/x"]);
-    await returnAfter(["acme/x"]);
-    expect(switched).not.toHaveBeenCalled();
+  it("shows a switch made after the server rendered the page", async () => {
+    document.cookie = hiddenReposCookie(["acme/x"]);
+    await render([]);
+    expect(result.current[0]).toEqual(["acme/x"]);
   });
 });

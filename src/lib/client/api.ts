@@ -5,7 +5,7 @@ import type { SyncStatus } from "../pacts/sync";
 import type { Board, Card, Filters, Inbox, NavData } from "../pacts/views";
 import type { SyncRequest } from "../pacts/web";
 
-import { HIDDEN_REPOS_COOKIE, hiddenRepos, hiddenReposCookie } from "../pacts/web";
+import { HIDDEN_REPOS_COOKIE, hiddenReposCookie } from "../pacts/web";
 
 /** Tells the islands on this page that the config was saved. */
 export const CONFIG_SAVED = "landschaft:config-saved";
@@ -13,20 +13,36 @@ export const CONFIG_SAVED = "landschaft:config-saved";
 /** Tells the islands on this page that the repos switched off changed. */
 export const REPOS_SWITCHED = "landschaft:repos-switched";
 
+/** The cookie's value, as it stands now: the repos switched off, comma-separated. */
+export function readHiddenCookie(): string {
+  const prefix = `${HIDDEN_REPOS_COOKIE}=`;
+  const pair = document.cookie.split("; ").find((entry) => entry.startsWith(prefix));
+  return pair ? decodeURIComponent(pair.slice(prefix.length)) : "";
+}
+
+// The server render imports this module and has no `document`.
+const inBrowser = typeof document !== "undefined";
+
+/** The cookie's value as of the last `REPOS_SWITCHED`, or as the page loaded. */
+let announced = inBrowser ? readHiddenCookie() : "";
+
+function announceSwitch(): void {
+  announced = readHiddenCookie();
+  window.dispatchEvent(new Event(REPOS_SWITCHED));
+}
+
 /** Keeps `repos` as the ones switched off in this browser; every later request carries them. */
 export function saveHidden(repos: string[]): void {
   // shortcut: a cookie holds about 4 KB and lasts 400 days after the last switch; move the list
   // into the view requests once someone switches off more repos than fit.
   document.cookie = hiddenReposCookie(repos);
-  window.dispatchEvent(new Event(REPOS_SWITCHED));
+  announceSwitch();
 }
 
-/** The repos switched off in this browser, as the cookie lists them now. */
-export function readHidden(): string[] {
-  const prefix = `${HIDDEN_REPOS_COOKIE}=`;
-  const pair = document.cookie.split("; ").find((entry) => entry.startsWith(prefix));
-  return hiddenRepos({
-    get: () => (pair ? { value: decodeURIComponent(pair.slice(prefix.length)) } : undefined),
+// Another tab can switch repos too; this one learns of it when the user returns.
+if (inBrowser) {
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && readHiddenCookie() !== announced) announceSwitch();
   });
 }
 

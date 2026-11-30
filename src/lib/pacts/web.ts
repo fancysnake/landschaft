@@ -19,11 +19,13 @@ export const HIDDEN_REPOS_COOKIE = "landschaft_hidden_repos";
 export const hiddenReposCookie = (repos: string[]) =>
   `${HIDDEN_REPOS_COOKIE}=${encodeURIComponent(repos.join(","))}; path=/; max-age=34560000; samesite=lax`;
 
-/** The repos a request's `cookies` switch off; entries that are no repo name are dropped. */
+/** The repos in the cookie's value; entries that are no repo name are dropped. */
+export const parseHiddenRepos = (value: string) =>
+  value.split(",").filter((repo) => repoName.safeParse(repo).success);
+
+/** The repos a request's `cookies` switch off. */
 export const hiddenRepos = (cookies: { get(name: string): { value: string } | undefined }) =>
-  (cookies.get(HIDDEN_REPOS_COOKIE)?.value.split(",") ?? []).filter(
-    (repo) => repoName.safeParse(repo).success,
-  );
+  parseHiddenRepos(cookies.get(HIDDEN_REPOS_COOKIE)?.value ?? "");
 
 const optionalText = z
   .string()
