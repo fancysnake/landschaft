@@ -1,6 +1,5 @@
 import type {
-  CiBranchesPage,
-  CiJobsPage,
+  CiBranch,
   Forge,
   IssuesByNumberPage,
   IssuesPage,
@@ -9,12 +8,17 @@ import type {
 import type { GitlabClient } from "./client";
 
 import { batched } from "../batched";
+import { fetchCiBranchesPage, fetchCiJobs } from "./ci";
 import { fetchLabels, fetchMergeRequestsPage, fetchStatuses, fetchViewer } from "./merge-requests";
 
-/** Merge requests per status query, bounded by GitLab's GraphQL query complexity. */
+/**
+ * Merge requests per status query and branches per CI job query, bounded by GitLab's GraphQL
+ * query complexity.
+ */
 const STATUS_BATCH = 50;
+const CI_BATCH = 10;
 
-/** A self-managed GitLab: merge requests as PRs; no issues and no failed CI jobs. */
+/** A self-managed GitLab: merge requests as PRs and failed pipeline jobs; no issues. */
 export class GitlabForge implements Forge {
   constructor(private readonly gitlab: GitlabClient) {}
 
@@ -32,11 +36,13 @@ export class GitlabForge implements Forge {
     return batched(numbers, STATUS_BATCH, (batch) => fetchStatuses(this.gitlab, repo, batch));
   }
 
-  async ciBranchesPage(): Promise<CiBranchesPage> {
-    return { branches: [], hasNextPage: false, endCursor: null, rateRemaining: null };
+  ciBranchesPage(repo: string, after: string | null) {
+    return fetchCiBranchesPage(this.gitlab, repo, after);
   }
 
-  async *ciJobs(): AsyncGenerator<CiJobsPage> {}
+  ciJobs(repo: string, branches: CiBranch[]) {
+    return batched(branches, CI_BATCH, (batch) => fetchCiJobs(this.gitlab, repo, batch));
+  }
 
   viewer() {
     return fetchViewer(this.gitlab);

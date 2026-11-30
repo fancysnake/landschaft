@@ -131,6 +131,7 @@ const statusNode = (overrides: Partial<StatusNode> = {}): StatusNode => ({
   iid: "12",
   draft: false,
   conflicts: false,
+  shouldBeRebased: false,
   approved: false,
   author: { username: "ann" },
   headPipeline: null,
@@ -159,6 +160,7 @@ describe("toPullStatus", () => {
 
   it("reads draft, conflicts and the head pipeline", () => {
     expect(statuses({ draft: true, conflicts: true })).toEqual(["is:conflicting", "is:draft"]);
+    expect(statuses({ shouldBeRebased: true })).toEqual(["is:conflicting"]);
     expect(statuses({ headPipeline: { status: "FAILED" } })).toEqual(["is:ci:failed"]);
     expect(statuses({ headPipeline: { status: "PENDING" } })).toEqual(["is:ci:running"]);
     expect(statuses({ headPipeline: { status: "MANUAL" } })).toEqual([]);

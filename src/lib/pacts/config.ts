@@ -374,7 +374,7 @@ export const ConfigSchema = z.preprocess(
   z
     .object({
       version: z.literal(CONFIG_VERSION),
-      /** The code host every repo is read from; GitLab gives merge requests only. */
+      /** The code host every repo is read from; GitLab gives no issues. */
       backend: z.enum(BACKENDS).default("github"),
       /** Every board starts from the open items in these repos… */
       repos: z.array(repoName).default([]),

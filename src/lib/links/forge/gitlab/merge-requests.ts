@@ -5,12 +5,12 @@ import type { PageInfo } from "../page";
 import { PULL_STATUS_NAMES, type PullStatusLabel } from "../../../pacts/status";
 import { type GitlabClient, GitlabError } from "./client";
 
-interface User {
+export interface User {
   username: string;
 }
 
 /** `locked` is a merge request in the middle of its merge. */
-type State = "opened" | "locked" | "closed" | "merged";
+export type State = "opened" | "locked" | "closed" | "merged";
 
 export interface MergeRequestNode {
   id: string;
@@ -81,7 +81,7 @@ export function toPull(gitlab: GitlabClient, repo: string, node: MergeRequestNod
 }
 
 /** The project of a response, which is null for a path the token cannot read. */
-function found<T>(repo: string, project: T | null): T {
+export function found<T>(repo: string, project: T | null): T {
   if (!project) throw new GitlabError(`project ${repo} not found or not accessible`);
   return project;
 }
@@ -150,6 +150,8 @@ export interface StatusNode {
   iid: string;
   draft: boolean;
   conflicts: boolean;
+  /** The project merges by fast-forward alone and the branch is behind its target. */
+  shouldBeRebased: boolean;
   approved: boolean;
   author: User | null;
   headPipeline: { status: PipelineStatus } | null;
@@ -170,7 +172,7 @@ query MergeRequestStatuses($path: ID!, $iids: [String!]) {
   project(fullPath: $path) {
     mergeRequests(iids: $iids, first: 50) {
       nodes {
-        iid draft conflicts approved
+        iid draft conflicts shouldBeRebased approved
         author { username }
         headPipeline { status }
         reviewers(first: 20) { nodes { mergeRequestInteraction { reviewState } } }
@@ -183,7 +185,8 @@ query MergeRequestStatuses($path: ID!, $iids: [String!]) {
 }`;
 
 /**
- * Unanswered: an unresolved thread whose last note is not the author's. A reviewer who asked
+ * Conflicting: merge conflicts, or a rebase the fast-forward merge needs first. Unanswered: an
+ * unresolved thread whose last note is not the author's. A reviewer who asked
  * for changes outweighs the approvals, as on GitHub.
  */
 export function toPullStatus(node: StatusNode): PullStatus {
@@ -193,7 +196,7 @@ export function toPullStatus(node: StatusNode): PullStatus {
     (reviewer) => reviewer.mergeRequestInteraction?.reviewState === "REQUESTED_CHANGES",
   );
   const holds: Record<PullStatusLabel, boolean> = {
-    "is:conflicting": node.conflicts,
+    "is:conflicting": node.conflicts || node.shouldBeRebased,
     "is:ci:failed": pipeline === "FAILED",
     "is:ci:running": pipeline !== undefined && RUNNING.has(pipeline),
     "is:unanswered": node.discussions.nodes.some(

@@ -19,7 +19,7 @@ export function ScopeEditor({ scope, onChange }: Props) {
     <div className="grid gap-4 lg:grid-cols-[10rem_1fr_1fr_10rem]">
       <Field
         label="Backend"
-        hint="GitLab shows merge requests only, from the instance in GITLAB_URL with the token in GITLAB_TOKEN."
+        hint="GitLab shows merge requests and failed pipeline jobs, from the instance in GITLAB_URL with the token in GITLAB_TOKEN."
       >
         <select
           value={scope.backend}

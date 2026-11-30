@@ -4,13 +4,11 @@ import { fakeGitlab } from "../../../__fixtures__/gitlab";
 import { GitlabForge } from "./forge";
 
 describe("GitlabForge", () => {
-  it("has no issues and no CI jobs, and asks GitLab for neither", async () => {
+  it("has no issues, and asks GitLab for none", async () => {
     const { gitlab, requests } = fakeGitlab();
     const forge = new GitlabForge(gitlab);
 
     await expect(forge.issuesPage()).resolves.toMatchObject({ issues: [], hasNextPage: false });
-    await expect(forge.ciBranchesPage()).resolves.toMatchObject({ branches: [] });
-    await expect(Array.fromAsync(forge.ciJobs())).resolves.toEqual([]);
 
     expect(requests).toEqual([]);
   });

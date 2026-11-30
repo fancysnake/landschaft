@@ -82,7 +82,7 @@ assigned to or review.
 | Filter                 | Holds when                                                     |
 | ---------------------- | -------------------------------------------------------------- |
 | `is:draft`             | The merge request is a draft                                   |
-| `is:conflicting`       | It has merge conflicts                                         |
+| `is:conflicting`       | It has merge conflicts, or needs a rebase to fast-forward      |
 | `is:ci:failed`         | Its head pipeline failed                                       |
 | `is:ci:running`        | Its head pipeline is created, pending or running               |
 | `is:unanswered`        | An unresolved thread ends with a note that is not the author's |
@@ -92,11 +92,19 @@ assigned to or review.
 
 A pipeline that waits for a manual job or a schedule counts as neither failed nor running.
 
+## Failed pipeline jobs
+
+A branch whose newest pipeline failed gives one `is:ci-job` card per failed job, as on GitHub. A
+job that is allowed to fail gives none. A branch gives none once its merge request is merged.
+The card belongs to the author of the pipeline's commit, to the user who started the pipeline
+and to the author of the open merge request from the branch.
+
+Merged-results and merge-train pipelines run on a merge request ref, not on a branch, so their
+failed jobs give no cards; the `is:ci:failed` pill on the merge request still shows them.
+
 ## What is not synced
 
 - GitLab issues. `is:issue` and `has:pr` match nothing, and a merge request links to no issue.
-- Failed CI jobs as cards of their own. `is:ci-job` matches nothing; the pipeline pills on a
-  merge request still work.
 
 The top bar shows the API requests left only when the instance sends rate limit headers.
 
