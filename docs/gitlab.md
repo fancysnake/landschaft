@@ -97,7 +97,8 @@ A pipeline that waits for a manual job or a schedule counts as neither failed no
 A branch whose newest pipeline failed gives one `is:ci-job` card per failed job, as on GitHub. A
 job that is allowed to fail gives none. A branch gives none once its merge request is merged.
 The card belongs to the author of the pipeline's commit, to the user who started the pipeline
-and to the author of the open merge request from the branch.
+and to the author of the open merge request from the branch. A merge request from a fork does
+not count, even when its branch has the same name.
 
 Merged-results and merge-train pipelines run on a merge request ref, not on a branch, so their
 failed jobs give no cards; the `is:ci:failed` pill on the merge request still shows them.

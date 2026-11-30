@@ -16,7 +16,7 @@ import { fetchLabels, fetchMergeRequestsPage, fetchStatuses, fetchViewer } from 
  * query complexity.
  */
 const STATUS_BATCH = 50;
-const CI_BATCH = 10;
+const CI_BATCH = 5;
 
 /** A self-managed GitLab: merge requests as PRs and failed pipeline jobs; no issues. */
 export class GitlabForge implements Forge {

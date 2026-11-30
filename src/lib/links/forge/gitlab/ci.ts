@@ -63,12 +63,16 @@ export interface BranchMergeRequestNode {
   closedAt: string | null;
   diffHeadSha: string | null;
   author: User | null;
+  /** Differs from `targetProjectId` for a fork; null once the fork is deleted. */
+  sourceProjectId: number | null;
+  targetProjectId: number;
 }
 
 /**
  * The failed jobs of `branch`'s newest `pipeline`, none once a merged merge request has its
  * commit as head. A job allowed to fail is no failure. `authors` are the commit's author, the
- * user who started the pipeline and the author of the open merge request.
+ * user who started the pipeline and the author of the open merge request. A fork's merge request
+ * is ignored: its source branch shares only the name.
  */
 export function toCiJobs(
   gitlab: GitlabClient,
@@ -78,10 +82,11 @@ export function toCiJobs(
   mergeRequests: BranchMergeRequestNode[],
 ): CiJob[] {
   const atHead = (mr: BranchMergeRequestNode) => mr.diffHeadSha === pipeline.sha;
-  if (mergeRequests.some((mr) => mr.state === "merged" && atHead(mr))) return [];
-  const open = mergeRequests.find((mr) => mr.state === "opened" || mr.state === "locked");
+  const own = mergeRequests.filter((mr) => mr.sourceProjectId === mr.targetProjectId);
+  if (own.some((mr) => mr.state === "merged" && atHead(mr))) return [];
+  const open = own.find((mr) => mr.state === "opened" || mr.state === "locked");
   // Without an open merge request, the newest closed one whose head is this commit ran the jobs.
-  const mr = open ?? mergeRequests.find((each) => each.state === "closed" && atHead(each));
+  const mr = open ?? own.find((each) => each.state === "closed" && atHead(each));
   const authors = [pipeline.commit?.author, pipeline.user, open?.author].flatMap((user) =>
     user ? [user.username] : [],
   );
@@ -111,11 +116,11 @@ export function toCiJobs(
 /**
  * Branch `index`'s newest pipeline with its failed jobs, and the merge requests from the branch,
  * as aliased fields.
- * shortcut: the first 100 failed jobs and the newest 10 merge requests per branch; a failed
- * child pipeline shows as its trigger job at most.
+ * shortcut: the first 100 failed jobs and the newest 10 merge requests per branch name, forks'
+ * included; a failed child pipeline shows as its trigger job at most.
  */
 const ciBranchFields = (index: number) => `
-  p${index}: pipelines(ref: $b${index}, first: 1) { nodes {
+  p${index}: pipelines(ref: $b${index}, scope: BRANCHES, first: 1) { nodes {
     sha path createdAt
     commit { author { username } }
     user { username }
@@ -124,7 +129,7 @@ const ciBranchFields = (index: number) => `
     }
   } }
   m${index}: mergeRequests(sourceBranches: [$b${index}], sort: CREATED_DESC, first: 10) {
-    nodes { iid webUrl state closedAt diffHeadSha author { username } }
+    nodes { iid webUrl state closedAt diffHeadSha sourceProjectId targetProjectId author { username } }
   }`;
 
 type CiJobsProject = Record<`p${number}`, { nodes: PipelineNode[] }> &

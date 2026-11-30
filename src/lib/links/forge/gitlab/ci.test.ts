@@ -35,6 +35,8 @@ const mergeRequest = (overrides: Partial<BranchMergeRequestNode> = {}): BranchMe
   closedAt: null,
   diffHeadSha: "abc",
   author: { username: "bob" },
+  sourceProjectId: 1,
+  targetProjectId: 1,
   ...overrides,
 });
 
@@ -75,6 +77,13 @@ describe("toCiJobs", () => {
     expect(
       jobsOf(pipeline(), [mergeRequest({ state: "merged", diffHeadSha: "old" })]),
     ).toHaveLength(1);
+  });
+
+  it("ignores a merge request from a fork's branch of the same name", () => {
+    for (const state of ["opened", "merged", "closed"] as const) {
+      const fork = mergeRequest({ state, sourceProjectId: 2 });
+      expect(jobsOf(pipeline(), [fork])).toMatchObject([{ authors: ["ann"], pr: null }]);
+    }
   });
 
   it("takes the closed merge request whose head is the commit, without its author", () => {
@@ -135,6 +144,8 @@ describe("fetchCiJobs", () => {
     ]);
     expect(page.failed).toEqual([]);
     expect(requests[0]?.variables).toEqual({ path: REPO, b0: "main", b1: "feature" });
+    expect(requests[0]?.query).toContain("pipelines(ref: $b0, scope: BRANCHES, first: 1)");
+    expect(requests[0]?.query).toContain("sourceProjectId targetProjectId");
   });
 
   it("names a project the token cannot read", async () => {
