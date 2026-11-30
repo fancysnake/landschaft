@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { NavData } from "../lib/pacts/views";
 
-import { api, CONFIG_SAVED, saveHidden } from "../lib/client/api";
+import { api, CONFIG_SAVED } from "../lib/client/api";
+import { useHidden } from "../lib/client/useHidden";
 import { SYNCED, useSyncStatus } from "../lib/client/useSyncStatus";
 import { RepoChips } from "./board/RepoChips";
 import { SyncStatus } from "./board/SyncStatus";
@@ -12,7 +13,7 @@ interface Props {
   path: string;
   /** As rendered on the server; refetched when the config is saved or a sync lands. */
   nav: NavData;
-  /** The repos this browser switched off, from its cookie; the top bar keeps the list from here. */
+  /** The repos this browser switched off, from its cookie, as the page was rendered. */
   hidden: string[];
 }
 
@@ -27,7 +28,7 @@ const current = (active: boolean) => (active ? "page" : undefined);
  */
 export default function Nav({ path, nav, hidden: initialHidden }: Props) {
   const [{ dashboards, repos, refreshMinutes }, setNav] = useState(nav);
-  const [hidden, setHidden] = useState(initialHidden);
+  const [hidden, saveHidden] = useHidden(initialHidden);
   const { status, error, syncing, sync, dismissError } = useSyncStatus();
 
   const seq = useRef(0);
@@ -59,9 +60,7 @@ export default function Nav({ path, nav, hidden: initialHidden }: Props) {
 
   const shown = repos.filter((repo) => !hidden.includes(repo));
   const setShown = (selected: string[]) => {
-    const off = repos.filter((repo) => !selected.includes(repo));
-    setHidden(off);
-    saveHidden(off);
+    saveHidden(repos.filter((repo) => !selected.includes(repo)));
   };
   const active = dashboards.find((dashboard) => path === `/d/${dashboard.id}`);
   const inactive = (dashboard: NavData["dashboards"][number]) =>
