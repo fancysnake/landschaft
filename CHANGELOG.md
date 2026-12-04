@@ -7,13 +7,15 @@ The format is based on [Keep a Changelog], and this project adheres to
 
 ## [Unreleased]
 
+## [6.2.0] - 2026-12-04
+
 ### Added
 
 - GitLab backend: set `backend` to `gitlab` in the config or in Settings to read merge requests
   from a self-managed instance, named by `GITLAB_URL` and read with `GITLAB_TOKEN`. Merge
   requests show as pull requests, and the failed jobs of each branch's newest pipeline as CI
-  job cards; GitLab issues are not synced. A backend
-  change drops what the old backend cached for each repository and syncs it in full.
+  job cards; GitLab issues are not synced. A backend change drops what the old backend cached
+  for each repository and syncs it in full.
 - `reviewer:` picks the PRs a user was asked to review or has reviewed; `reviewer:@me` is yours.
 - `is:approved` and `is:changes-requested` pick PRs by review outcome, and cards carry an
   `approved` or `changes` pill.
@@ -21,18 +23,18 @@ The format is based on [Keep a Changelog], and this project adheres to
 
 ### Changed
 
-- The global `users` now also take the PRs they review, so PRs waiting for your review appear
+- The global `users` also take the PRs they review, so PRs waiting for your review appear
   on your dashboards.
 - The repo chips stay on one line. When the line is too narrow they shrink together, and hover
   or keyboard focus opens a shrunk chip at its full width.
+- The browser tab carries the docs favicon in place of the Astro logo.
 
 ### Fixed
 
 - A tab the user returns to shows the repos switched on or off in another tab, in the chips and
   on the board. A switch in that tab no longer undoes the switch made in the other one.
 - `has:pr` and the `PR open` pill hold for the open issues above an issue that an open PR
-  closes also when a closed issue in that chain was never synced. The sync now fetches such an
-  issue once, so the result no longer depends on when the cache was built.
+  closes also when a closed issue in that chain was never synced.
 
 ## [6.1.0] - 2026-11-24
 
@@ -435,7 +437,8 @@ The format is based on [Keep a Changelog], and this project adheres to
 
 <!-- Versions -->
 
-[unreleased]: https://github.com/fancysnake/landschaft/compare/v6.1.0...HEAD
+[unreleased]: https://github.com/fancysnake/landschaft/compare/v6.2.0...HEAD
+[6.2.0]: https://github.com/fancysnake/landschaft/compare/v6.1.0...v6.2.0
 [6.1.0]: https://github.com/fancysnake/landschaft/compare/v6.0.0...v6.1.0
 [6.0.0]: https://github.com/fancysnake/landschaft/compare/v5.4.0...v6.0.0
 [5.4.0]: https://github.com/fancysnake/landschaft/compare/v5.3.0...v5.4.0
