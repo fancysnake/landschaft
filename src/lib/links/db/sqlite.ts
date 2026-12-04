@@ -101,6 +101,7 @@ interface IssueRow {
   kind: string;
   linked_json: string;
   status_json: string;
+  reviewers_json: string;
 }
 
 interface BlockerRow {
@@ -136,10 +137,12 @@ interface SyncStateRow {
   filled_closed_days: number | null;
   last_error: string | null;
   updated_at: string | null;
+  backend: SyncState["backend"];
 }
 
 const toSyncState = (row: SyncStateRow): SyncState => ({
   repo: row.repo,
+  backend: row.backend,
   lastSyncAt: row.last_sync_at,
   lastFullSyncAt: row.last_full_sync_at,
   filledClosedDays: row.filled_closed_days,
@@ -181,6 +184,7 @@ function rowToIssue(row: IssueRow, blockedBy: StatedRef[]): Issue {
     blockedBy,
     blockedByTotal: row.blocked_by_total,
     linked: JSON.parse(row.linked_json) as IssueRef[],
+    reviewers: JSON.parse(row.reviewers_json) as string[],
     statuses: (JSON.parse(row.status_json) as string[]).filter(isPullStatusLabel),
   };
 }
@@ -195,6 +199,7 @@ const ADDED_COLUMNS = [
   ["linked_json", "TEXT NOT NULL DEFAULT '[]'"],
   ["status_json", "TEXT NOT NULL DEFAULT '[]'"],
   ["parent_state", "TEXT"],
+  ["reviewers_json", "TEXT NOT NULL DEFAULT '[]'"],
 ] as const;
 
 export class Db implements SyncStore, ViewStore {
@@ -222,6 +227,11 @@ export class Db implements SyncStore, ViewStore {
     if (!this.columns("sync_state").has("filled_closed_days")) {
       this.db.exec("ALTER TABLE sync_state ADD COLUMN filled_closed_days INTEGER");
     }
+    if (!this.columns("sync_state").has("backend")) {
+      // A database without the column predates GitLab, so GitHub filled it.
+      this.db.exec("ALTER TABLE sync_state ADD COLUMN backend TEXT");
+      this.db.exec("UPDATE sync_state SET backend = 'github'");
+    }
     const columns = this.columns("issues");
     const missing = ADDED_COLUMNS.filter(([name]) => !columns.has(name));
     if (missing.length === 0) return;
@@ -229,7 +239,8 @@ export class Db implements SyncStore, ViewStore {
       for (const [name, definition] of missing) {
         this.db.exec(`ALTER TABLE issues ADD COLUMN ${name} ${definition}`);
       }
-      this.db.exec("DELETE FROM sync_state");
+      // A repo without a last sync syncs in full; its backend stays, so its rows are kept.
+      this.db.exec("UPDATE sync_state SET last_sync_at = NULL");
     });
   }
 
@@ -255,8 +266,8 @@ export class Db implements SyncStore, ViewStore {
     const upsert = this.db.prepare(`
       INSERT INTO issues (repo, number, node_id, title, state, url, issue_type, author, created_at,
         updated_at, closed_at, labels_json, assignees_json, parent_repo, parent_number, sub_total,
-        sub_completed, sub_percent, blocked_by_total, kind, linked_json, parent_state)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        sub_completed, sub_percent, blocked_by_total, kind, linked_json, parent_state, reviewers_json)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (repo, number) DO UPDATE SET
         node_id = excluded.node_id, title = excluded.title, state = excluded.state, url = excluded.url,
         issue_type = excluded.issue_type, author = excluded.author, created_at = excluded.created_at,
@@ -266,7 +277,7 @@ export class Db implements SyncStore, ViewStore {
         sub_total = excluded.sub_total, sub_completed = excluded.sub_completed,
         sub_percent = excluded.sub_percent, blocked_by_total = excluded.blocked_by_total,
         kind = excluded.kind, linked_json = excluded.linked_json,
-        parent_state = excluded.parent_state
+        parent_state = excluded.parent_state, reviewers_json = excluded.reviewers_json
     `);
     const clearBlockers = this.db.prepare("DELETE FROM blocked_by WHERE repo = ? AND number = ?");
     const insertBlocker = this.db.prepare(
@@ -297,6 +308,7 @@ export class Db implements SyncStore, ViewStore {
           issue.kind,
           JSON.stringify(issue.linked),
           issue.parent?.state ?? null,
+          JSON.stringify(issue.reviewers),
         );
         clearBlockers.run(issue.repo, issue.number);
         for (const blocker of issue.blockedBy) {
@@ -443,6 +455,7 @@ export class Db implements SyncStore, ViewStore {
   setSyncState(repo: string, patch: Partial<Omit<SyncState, "repo">>): void {
     const current = this.getSyncState(repo) ?? {
       repo,
+      backend: null,
       lastSyncAt: null,
       lastFullSyncAt: null,
       filledClosedDays: null,
@@ -453,11 +466,12 @@ export class Db implements SyncStore, ViewStore {
     this.db
       .prepare(
         `INSERT INTO sync_state
-           (repo, last_sync_at, last_full_sync_at, filled_closed_days, last_error, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?)
+           (repo, last_sync_at, last_full_sync_at, filled_closed_days, last_error, updated_at, backend)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (repo) DO UPDATE SET last_sync_at = excluded.last_sync_at,
            last_full_sync_at = excluded.last_full_sync_at,
-           filled_closed_days = excluded.filled_closed_days, last_error = excluded.last_error, updated_at = excluded.updated_at`,
+           filled_closed_days = excluded.filled_closed_days, last_error = excluded.last_error,
+           updated_at = excluded.updated_at, backend = excluded.backend`,
       )
       .run(
         repo,
@@ -466,6 +480,16 @@ export class Db implements SyncStore, ViewStore {
         next.filledClosedDays,
         next.lastError,
         next.lastAttemptAt,
+        next.backend,
       );
+  }
+
+  clearRepo(repo: string, backend: NonNullable<SyncState["backend"]>): void {
+    this.transaction(() => {
+      for (const table of ["issues", "blocked_by", "labels", "ci_jobs", "sync_state"]) {
+        this.db.prepare(`DELETE FROM ${table} WHERE repo = ?`).run(repo);
+      }
+      this.setSyncState(repo, { backend });
+    });
   }
 }

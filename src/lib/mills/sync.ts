@@ -22,7 +22,8 @@ import {
 
 export interface SyncDeps {
   db: SyncStore;
-  forge: Forge;
+  /** The forge of each backend; a sync reads the config's backend once, at its start. */
+  forges: Record<Config["backend"], Forge>;
   /** Read on every use, so settings changes apply without a restart. */
   config: () => Config;
   now?: () => Date;
@@ -163,10 +164,12 @@ export class Syncer implements SyncService {
   private dueError: string | null = null;
   private rateRemaining: number | null = null;
   private viewerLogin: string | null = null;
+  /** The backend `viewerLogin` and `rateRemaining` came from. */
+  private backend: Config["backend"] | null = null;
   /** Repos syncing now, each with whether a request forced the sync to be full. */
   private readonly inFlight = new Map<string, boolean>();
   private readonly db: SyncStore;
-  private readonly forge: Forge;
+  private readonly forges: Record<Config["backend"], Forge>;
   private readonly config: () => Config;
   private readonly now: () => Date;
   private viewerPromise: Promise<string> | null = null;
@@ -179,7 +182,7 @@ export class Syncer implements SyncService {
 
   constructor(deps: SyncDeps) {
     this.db = deps.db;
-    this.forge = deps.forge;
+    this.forges = deps.forges;
     this.config = deps.config;
     this.now = deps.now ?? (() => new Date());
     this.lastRequestAt = this.now().getTime();
@@ -209,19 +212,38 @@ export class Syncer implements SyncService {
     };
   }
 
-  /** Login behind the token, fetched once; a failure is retried on the next call. */
+  /** The forge of the configured backend; a new backend drops what the old one reported. */
+  private forge(backend: Config["backend"]): Forge {
+    if (backend !== this.backend) {
+      this.backend = backend;
+      this.viewerPromise = null;
+      this.viewerLogin = null;
+      this.rateRemaining = null;
+    }
+    return this.forges[backend];
+  }
+
+  /** Login behind the token, fetched once per backend; a failure is retried on the next call. */
   viewer(): Promise<string> {
-    this.viewerPromise ??= this.forge.viewer().then(
+    let forge: Forge;
+    try {
+      forge = this.forge(this.config().backend);
+    } catch (error) {
+      return Promise.reject(error);
+    }
+    if (this.viewerPromise) return this.viewerPromise;
+    const promise: Promise<string> = forge.viewer().then(
       (login) => {
-        this.viewerLogin = login;
+        if (this.viewerPromise === promise) this.viewerLogin = login;
         return login;
       },
       (error: unknown) => {
-        this.viewerPromise = null;
+        if (this.viewerPromise === promise) this.viewerPromise = null;
         throw error;
       },
     );
-    return this.viewerPromise;
+    this.viewerPromise = promise;
+    return promise;
   }
 
   /**
@@ -310,6 +332,10 @@ export class Syncer implements SyncService {
     const startedAt = this.now();
     const stamp = startedAt.toISOString();
     try {
+      const config = this.config();
+      const { backend } = config;
+      const forge = this.forge(backend);
+      this.claim(repo, backend);
       const state = this.db.getSyncState(repo);
       const fullAge = state?.lastFullSyncAt
         ? startedAt.getTime() - Date.parse(state.lastFullSyncAt)
@@ -323,7 +349,7 @@ export class Syncer implements SyncService {
       const query: Omit<PageOptions, "after"> = { since, states: full ? "open" : "all" };
       let upserted = 0;
       const plan = closedPlan({
-        days: closedDays(this.config()),
+        days: closedDays(config),
         now: startedAt,
         previous,
         filled: state?.filledClosedDays ?? null,
@@ -331,8 +357,8 @@ export class Syncer implements SyncService {
         full,
       });
       const fetchers: Forge["issuesPage"][] = [
-        (r, o) => this.forge.issuesPage(r, o),
-        (r, o) => this.forge.pullsPage(r, o),
+        (r, o) => forge.issuesPage(r, o),
+        (r, o) => forge.pullsPage(r, o),
       ];
       for (const fetchPage of fetchers) {
         upserted += await this.drain(fetchPage, repo, query, seen);
@@ -348,10 +374,10 @@ export class Syncer implements SyncService {
       }
 
       const closed = full ? this.db.closeMissing(repo, seen) : 0;
-      upserted += await this.fetchAbovePulls(repo);
-      await this.refreshPullStatuses(repo);
-      await this.refreshCiJobs(repo);
-      this.db.upsertLabels(repo, await this.forge.repoLabels(repo));
+      upserted += await this.fetchAbovePulls(forge, repo, config);
+      await this.refreshPullStatuses(forge, repo);
+      await this.refreshCiJobs(forge, repo);
+      this.db.upsertLabels(repo, await forge.repoLabels(repo));
 
       this.db.setSyncState(repo, {
         lastSyncAt: stamp,
@@ -364,15 +390,20 @@ export class Syncer implements SyncService {
       this.userErrors.delete(repo);
       return { repo, full, upserted, closed };
     } catch (error) {
-      this.db.setSyncState(repo, {
-        lastError: errorMessage(error),
-        lastAttemptAt: stamp,
-      });
+      this.db.setSyncState(repo, { lastError: errorMessage(error), lastAttemptAt: stamp });
       throw error;
     } finally {
       this.inFlight.delete(repo);
       this.version += 1;
     }
+  }
+
+  /**
+   * Records `backend` as the source of the repo's cache before a row is written there, dropping
+   * what another backend left: its rows share only the repo path and the numbers with this one's.
+   */
+  private claim(repo: string, backend: Config["backend"]): void {
+    if (this.db.getSyncState(repo)?.backend !== backend) this.db.clearRepo(repo, backend);
   }
 
   /**
@@ -403,8 +434,11 @@ export class Syncer implements SyncService {
    * `has:pr` reaches the open issues above a closed one no page fetched. Asks for an issue once;
    * a cached row costs no request. Returns how many issues it upserted.
    */
-  private async fetchAbovePulls(repo: string): Promise<number> {
-    const { repos } = this.config();
+  private async fetchAbovePulls(
+    forge: Forge,
+    repo: string,
+    { repos, backend }: Config,
+  ): Promise<number> {
     const asked = new Set<string>();
     let upserted = 0;
     for (;;) {
@@ -415,7 +449,8 @@ export class Syncer implements SyncService {
       for (const ref of lacking) asked.add(keyOf(ref));
       for (const [target, refs] of Map.groupBy(lacking, (ref) => ref.repo)) {
         const numbers = refs.map((ref) => ref.number);
-        for await (const page of this.forge.issuesByNumber(target, numbers)) {
+        this.claim(target, backend);
+        for await (const page of forge.issuesByNumber(target, numbers)) {
           this.db.upsertIssues(page.issues);
           upserted += page.issues.length;
           this.spend(page.rateRemaining, page.hasNextPage);
@@ -425,8 +460,8 @@ export class Syncer implements SyncService {
   }
 
   /** Stores the statuses of every open PR in the cache. */
-  private async refreshPullStatuses(repo: string): Promise<void> {
-    for await (const page of this.forge.pullStatuses(repo, this.db.openPullNumbers(repo))) {
+  private async refreshPullStatuses(forge: Forge, repo: string): Promise<void> {
+    for await (const page of forge.pullStatuses(repo, this.db.openPullNumbers(repo))) {
       this.db.setPullStatuses(repo, page.statuses);
       this.spend(page.rateRemaining, page.hasNextPage);
     }
@@ -437,18 +472,18 @@ export class Syncer implements SyncService {
    * default branch, then reads jobs and commit authors of those alone. A branch a query
    * failed on keeps its cached jobs.
    */
-  private async refreshCiJobs(repo: string): Promise<void> {
+  private async refreshCiJobs(forge: Forge, repo: string): Promise<void> {
     const watched: CiBranch[] = [];
     let after: string | null = null;
     do {
-      const page = await this.forge.ciBranchesPage(repo, after);
+      const page = await forge.ciBranchesPage(repo, after);
       watched.push(...page.branches);
       after = page.hasNextPage ? page.endCursor : null;
       this.spend(page.rateRemaining, Boolean(after) || watched.length > 0);
     } while (after);
     const jobs: CiJob[] = [];
     const failed = new Set<string>();
-    for await (const page of this.forge.ciJobs(repo, watched)) {
+    for await (const page of forge.ciJobs(repo, watched)) {
       jobs.push(...page.jobs);
       for (const name of page.failed) failed.add(name);
       this.spend(page.rateRemaining, page.hasNextPage);
@@ -457,11 +492,15 @@ export class Syncer implements SyncService {
     this.db.setCiJobs(repo, jobs);
   }
 
-  /** Records the rate limit left; aborts the sync when it runs low and `more` requests follow. */
-  private spend(rateRemaining: number, more: boolean): void {
+  /**
+   * Records the rate limit left, when the forge says; aborts the sync when it runs low and `more`
+   * requests follow.
+   */
+  private spend(rateRemaining: number | null, more: boolean): void {
+    if (rateRemaining === null) return;
     this.rateRemaining = rateRemaining;
     if (more && rateRemaining < RATE_FLOOR) {
-      throw new Error(`GitHub rate limit nearly exhausted (${rateRemaining} left), sync aborted`);
+      throw new Error(`rate limit nearly exhausted (${rateRemaining} left), sync aborted`);
     }
   }
 }
