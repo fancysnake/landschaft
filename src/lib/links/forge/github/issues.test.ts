@@ -6,6 +6,7 @@ import type { StatusState } from "./client";
 import { fakeGithub } from "../../../__fixtures__/github";
 import {
   type CheckContext,
+  fetchRelationsPage,
   fetchIssuesByNumber,
   fetchIssuesPage,
   fetchPullsPage,
@@ -231,6 +232,31 @@ describe("fetchIssuesByNumber", () => {
     expect(requests).toHaveLength(1);
     expect(requests[0]?.query).toContain("i13: issue(number: 13)");
     expect(page).toEqual({ issues: [toIssue("acme/app", node)], rateRemaining: 4321 });
+  });
+});
+
+describe("fetchRelationsPage", () => {
+  it("maps the relations of a page of the open issues and passes the cursor", async () => {
+    const { gh, requests } = fakeGithub(connection("issues", [node], true));
+
+    const page = await fetchRelationsPage(gh, "acme/app", "c1");
+
+    expect(page).toEqual({
+      relations: [
+        {
+          number: 12,
+          parent: toIssue("acme/app", node).parent,
+          subIssues: toIssue("acme/app", node).subIssues,
+          blockedBy: [{ repo: "acme/lib", number: 8, state: "CLOSED" }],
+          blockedByTotal: 1,
+        },
+      ],
+      hasNextPage: true,
+      endCursor: "c2",
+      rateRemaining: 4900,
+    });
+    expect(requests[0]?.query).toContain("states: OPEN");
+    expect(requests[0]?.variables).toEqual({ owner: "acme", name: "app", after: "c1" });
   });
 });
 

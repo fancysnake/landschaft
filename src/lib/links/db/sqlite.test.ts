@@ -142,6 +142,28 @@ describe("Db", () => {
     ]);
   });
 
+  it("replaces the relations of a cached issue, and stores none for one it lacks", () => {
+    const blocker = { repo: "acme/lib", number: 7, state: "OPEN" as const };
+    db.upsertIssues([makeIssue({ number: 2, blockedBy: [blocker], blockedByTotal: 1 })]);
+    const parent = { repo: REPO, number: 1, state: "OPEN" as const };
+
+    const subIssues = { total: 4, completed: 1, percent: 25 };
+
+    db.setRelations(REPO, [
+      { number: 2, parent, subIssues, blockedBy: [], blockedByTotal: 0 },
+      { number: 3, parent: null, subIssues, blockedBy: [blocker], blockedByTotal: 1 },
+    ]);
+
+    expect(cachedIssue(db, REPO, 2)).toMatchObject({
+      parent,
+      subIssues,
+      blockedBy: [],
+      blockedByTotal: 0,
+    });
+    db.upsertIssues([makeIssue({ number: 3 })]);
+    expect(cachedIssue(db, REPO, 3)?.blockedBy).toEqual([]);
+  });
+
   it("lists only the requested repos", () => {
     db.upsertIssues([makeIssue({ number: 1 }), makeIssue({ number: 1, repo: "acme/lib" })]);
     expect(db.listIssues(["acme/lib"]).map((i) => i.repo)).toEqual(["acme/lib"]);

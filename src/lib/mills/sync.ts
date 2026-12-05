@@ -374,6 +374,7 @@ export class Syncer implements SyncService {
       }
 
       const closed = full ? this.db.closeMissing(repo, seen) : 0;
+      if (!full) await this.refreshRelations(forge, repo);
       upserted += await this.fetchAbovePulls(forge, repo, config);
       await this.refreshPullStatuses(forge, repo);
       await this.refreshCiJobs(forge, repo);
@@ -457,6 +458,20 @@ export class Syncer implements SyncService {
         }
       }
     }
+  }
+
+  /**
+   * Stores the relations of every open issue. A blocker, parent or sub-issue added, removed or
+   * closed leaves the issue's `updatedAt` alone, so an incremental sync's pages miss it.
+   */
+  private async refreshRelations(forge: Forge, repo: string): Promise<void> {
+    let after: string | null = null;
+    do {
+      const page = await forge.relationsPage(repo, after);
+      this.db.setRelations(repo, page.relations);
+      after = page.hasNextPage ? page.endCursor : null;
+      this.spend(page.rateRemaining, Boolean(after));
+    } while (after);
   }
 
   /** Stores the statuses of every open PR in the cache. */

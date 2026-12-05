@@ -4,6 +4,7 @@ import type { GithubClient } from "./client";
 import { batched } from "../batched";
 import { fetchCiBranchesPage, fetchCiJobs } from "./ci";
 import {
+  fetchRelationsPage,
   fetchIssuesByNumber,
   fetchIssuesPage,
   fetchPullsPage,
@@ -33,6 +34,10 @@ export class GithubForge implements Forge {
 
   issuesByNumber(repo: string, numbers: number[]) {
     return batched(numbers, ISSUE_BATCH, (batch) => fetchIssuesByNumber(this.gh, repo, batch));
+  }
+
+  relationsPage(repo: string, after: string | null) {
+    return fetchRelationsPage(this.gh, repo, after);
   }
 
   pullStatuses(repo: string, numbers: number[]) {

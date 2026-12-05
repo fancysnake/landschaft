@@ -3,6 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import type { SyncStore, ViewStore } from "../../pacts/db";
 import type {
   Assignee,
+  Relations,
   CiJob,
   FetchedIssue,
   Issue,
@@ -279,10 +280,7 @@ export class Db implements SyncStore, ViewStore {
         kind = excluded.kind, linked_json = excluded.linked_json,
         parent_state = excluded.parent_state, reviewers_json = excluded.reviewers_json
     `);
-    const clearBlockers = this.db.prepare("DELETE FROM blocked_by WHERE repo = ? AND number = ?");
-    const insertBlocker = this.db.prepare(
-      "INSERT OR REPLACE INTO blocked_by (repo, number, blocker_repo, blocker_number, blocker_state) VALUES (?, ?, ?, ?, ?)",
-    );
+    const writeBlockedBy = this.blockedByWriter();
     this.transaction(() => {
       for (const issue of issues) {
         upsert.run(
@@ -310,10 +308,47 @@ export class Db implements SyncStore, ViewStore {
           issue.parent?.state ?? null,
           JSON.stringify(issue.reviewers),
         );
-        clearBlockers.run(issue.repo, issue.number);
-        for (const blocker of issue.blockedBy) {
-          insertBlocker.run(issue.repo, issue.number, blocker.repo, blocker.number, blocker.state);
-        }
+        writeBlockedBy(issue.repo, issue.number, issue.blockedBy);
+      }
+    });
+  }
+
+  /** A function that replaces the blockers of one issue. */
+  private blockedByWriter() {
+    const clear = this.db.prepare("DELETE FROM blocked_by WHERE repo = ? AND number = ?");
+    const insert = this.db.prepare(
+      "INSERT OR REPLACE INTO blocked_by (repo, number, blocker_repo, blocker_number, blocker_state) VALUES (?, ?, ?, ?, ?)",
+    );
+    return (repo: string, number: number, blockedBy: StatedRef[]) => {
+      clear.run(repo, number);
+      for (const blocker of blockedBy) {
+        insert.run(repo, number, blocker.repo, blocker.number, blocker.state);
+      }
+    };
+  }
+
+  setRelations(repo: string, relations: Relations[]): void {
+    const update = this.db.prepare(
+      `UPDATE issues SET parent_repo = ?, parent_number = ?, parent_state = ?, sub_total = ?,
+         sub_completed = ?, sub_percent = ?, blocked_by_total = ?
+       WHERE repo = ? AND number = ?`,
+    );
+    const writeBlockedBy = this.blockedByWriter();
+    this.transaction(() => {
+      for (const { number, parent, subIssues, blockedBy, blockedByTotal } of relations) {
+        const { changes } = update.run(
+          parent?.repo ?? null,
+          parent?.number ?? null,
+          parent?.state ?? null,
+          subIssues.total,
+          subIssues.completed,
+          subIssues.percent,
+          blockedByTotal,
+          repo,
+          number,
+        );
+        // An issue the cache lacks gets its blockers with its row, from an issue page.
+        if (changes) writeBlockedBy(repo, number, blockedBy);
       }
     });
   }

@@ -69,6 +69,12 @@ export interface Issue {
 /** An issue or PR as GitHub's issue and PR queries return it, without the PR statuses. */
 export type FetchedIssue = Omit<Issue, "statuses">;
 
+/** An issue's parent, sub-issue progress and blockers; a change to one leaves `updatedAt` alone. */
+export type Relations = Pick<
+  Issue,
+  "number" | "parent" | "subIssues" | "blockedBy" | "blockedByTotal"
+>;
+
 export interface PullStatus {
   number: number;
   statuses: PullStatusLabel[];

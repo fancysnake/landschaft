@@ -1,10 +1,17 @@
 import type {
+  RelationsPage,
   IssuesByNumberPage,
   IssuesPage,
   PageOptions,
   PullStatusPage,
 } from "../../../pacts/forge";
-import type { FetchedIssue, IssueState, LabelDef, PullStatus } from "../../../pacts/issues";
+import type {
+  Relations,
+  FetchedIssue,
+  IssueState,
+  LabelDef,
+  PullStatus,
+} from "../../../pacts/issues";
 import type { PageInfo } from "../page";
 
 import { PULL_STATUS_NAMES, type PullStatusLabel } from "../../../pacts/status";
@@ -17,18 +24,33 @@ import {
   type StatusState,
 } from "./client";
 
-const ISSUE_FIELDS = `
-fragment IssueFields on Issue {
-  id number title state url createdAt updatedAt closedAt
-  issueType { name }
-  author { login }
-  labels(first: 50) { nodes { name color } }
-  assignees(first: 10) { nodes { login avatarUrl } }
+const RELATION_FIELDS = `
+  number
   parent { number state repository { nameWithOwner } }
   subIssuesSummary { total completed percentCompleted }
   issueDependenciesSummary { totalBlockedBy }
   # 50 is GitHub's cap per relationship type; isBlocked's blockedByTotal guard covers any it omits
-  blockedBy(first: 50) { nodes { number state repository { nameWithOwner } } }
+  blockedBy(first: 50) { nodes { number state repository { nameWithOwner } } }`;
+
+const ISSUE_FIELDS = `
+fragment IssueFields on Issue {
+  id title state url createdAt updatedAt closedAt
+  issueType { name }
+  author { login }
+  labels(first: 50) { nodes { name color } }
+  assignees(first: 10) { nodes { login avatarUrl } }
+  ${RELATION_FIELDS}
+}`;
+
+const RELATIONS_PAGE_QUERY = `
+query RelationsPage($owner: String!, $name: String!, $after: String) {
+  rateLimit { remaining }
+  repository(owner: $owner, name: $name) {
+    issues(first: 100, after: $after, states: OPEN) {
+      pageInfo { hasNextPage endCursor }
+      nodes { ${RELATION_FIELDS} }
+    }
+  }
 }`;
 
 const ISSUES_PAGE_QUERY = `
@@ -81,9 +103,18 @@ query Labels($owner: String!, $name: String!, $after: String) {
   }
 }`;
 
-export interface IssueNode {
-  id: string;
+export interface RelationsNode {
   number: number;
+  parent: { number: number; state: IssueState; repository: { nameWithOwner: string } } | null;
+  subIssuesSummary: { total: number; completed: number; percentCompleted: number };
+  issueDependenciesSummary: { totalBlockedBy: number };
+  blockedBy: {
+    nodes: { number: number; state: IssueState; repository: { nameWithOwner: string } }[];
+  };
+}
+
+export interface IssueNode extends RelationsNode {
+  id: string;
   title: string;
   state: IssueState;
   url: string;
@@ -94,12 +125,6 @@ export interface IssueNode {
   author: { login: string } | null;
   labels: { nodes: { name: string; color: string }[] };
   assignees: { nodes: { login: string; avatarUrl: string }[] };
-  parent: { number: number; state: IssueState; repository: { nameWithOwner: string } } | null;
-  subIssuesSummary: { total: number; completed: number; percentCompleted: number };
-  issueDependenciesSummary: { totalBlockedBy: number };
-  blockedBy: {
-    nodes: { number: number; state: IssueState; repository: { nameWithOwner: string } }[];
-  };
 }
 
 export interface PullNode {
@@ -125,6 +150,11 @@ export interface PullNode {
 interface IssuesPageData {
   rateLimit: { remaining: number };
   repository: { issues: { pageInfo: PageInfo; nodes: IssueNode[] } } | null;
+}
+
+interface RelationsPageData {
+  rateLimit: { remaining: number };
+  repository: { issues: { pageInfo: PageInfo; nodes: RelationsNode[] } } | null;
 }
 
 interface PullsPageData {
@@ -158,12 +188,9 @@ function baseFields(repo: string, node: IssueNode | PullNode) {
   };
 }
 
-export function toIssue(repo: string, node: IssueNode): FetchedIssue {
+export function toRelations(node: RelationsNode): Relations {
   return {
-    ...baseFields(repo, node),
-    kind: "issue",
-    state: node.state,
-    issueType: node.issueType?.name ?? null,
+    number: node.number,
     parent: node.parent
       ? {
           repo: node.parent.repository.nameWithOwner,
@@ -182,6 +209,16 @@ export function toIssue(repo: string, node: IssueNode): FetchedIssue {
       state: b.state,
     })),
     blockedByTotal: node.issueDependenciesSummary.totalBlockedBy,
+  };
+}
+
+export function toIssue(repo: string, node: IssueNode): FetchedIssue {
+  return {
+    ...baseFields(repo, node),
+    ...toRelations(node),
+    kind: "issue",
+    state: node.state,
+    issueType: node.issueType?.name ?? null,
     linked: [],
     reviewers: [],
   };
@@ -228,6 +265,23 @@ export async function fetchIssuesPage(
   const { issues } = data.repository;
   return {
     issues: issues.nodes.map((node) => toIssue(repo, node)),
+    hasNextPage: issues.pageInfo.hasNextPage,
+    endCursor: issues.pageInfo.endCursor,
+    rateRemaining: data.rateLimit.remaining,
+  };
+}
+
+/** The relations of a page of the open issues, 100 issues a query. */
+export async function fetchRelationsPage(
+  gh: GithubClient,
+  repo: string,
+  after: string | null,
+): Promise<RelationsPage> {
+  const data = await gh.gql<RelationsPageData>(RELATIONS_PAGE_QUERY, { ...splitRepo(repo), after });
+  if (!data.repository) throw new GithubError(`repository ${repo} not found or not accessible`);
+  const { issues } = data.repository;
+  return {
+    relations: issues.nodes.map(toRelations),
     hasNextPage: issues.pageInfo.hasNextPage,
     endCursor: issues.pageInfo.endCursor,
     rateRemaining: data.rateLimit.remaining,
