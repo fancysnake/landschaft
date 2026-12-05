@@ -8,6 +8,7 @@ import {
   fetchIssuesPage,
   fetchPullsPage,
   fetchPullStatuses,
+  fetchRelationsPage,
   fetchRepoLabels,
   fetchViewer,
 } from "./issues";
@@ -33,6 +34,10 @@ export class GithubForge implements Forge {
 
   issuesByNumber(repo: string, numbers: number[]) {
     return batched(numbers, ISSUE_BATCH, (batch) => fetchIssuesByNumber(this.gh, repo, batch));
+  }
+
+  relationsPage(repo: string, after: string | null) {
+    return fetchRelationsPage(this.gh, repo, after);
   }
 
   pullStatuses(repo: string, numbers: number[]) {

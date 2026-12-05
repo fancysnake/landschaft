@@ -4,6 +4,7 @@ import type {
   IssuesByNumberPage,
   IssuesPage,
   PageOptions,
+  RelationsPage,
 } from "../../../pacts/forge";
 import type { GitlabClient } from "./client";
 
@@ -31,6 +32,10 @@ export class GitlabForge implements Forge {
   }
 
   async *issuesByNumber(): AsyncGenerator<IssuesByNumberPage> {}
+
+  async relationsPage(): Promise<RelationsPage> {
+    return { relations: [], hasNextPage: false, endCursor: null, rateRemaining: null };
+  }
 
   pullStatuses(repo: string, numbers: number[]) {
     return batched(numbers, STATUS_BATCH, (batch) => fetchStatuses(this.gitlab, repo, batch));
