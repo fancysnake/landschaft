@@ -1,4 +1,4 @@
-import type { Relations, CiJob, FetchedIssue, LabelDef, PullStatus } from "./issues";
+import type { CiJob, FetchedIssue, LabelDef, PullStatus, Relations } from "./issues";
 
 export interface IssuesPage {
   issues: FetchedIssue[];

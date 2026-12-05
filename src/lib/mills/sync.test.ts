@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
-  RelationsPage,
   CiBranch,
   CiBranchesPage,
   CiJobsPage,
@@ -10,8 +9,9 @@ import type {
   IssuesPage,
   PageOptions,
   PullStatusPage,
+  RelationsPage,
 } from "../pacts/forge";
-import type { Relations, CiJob, FetchedIssue, PullStatus } from "../pacts/issues";
+import type { CiJob, FetchedIssue, PullStatus, Relations } from "../pacts/issues";
 
 import { cachedIssue, DASHBOARD, makeIssue, makeJob, REPO } from "../__fixtures__/issues";
 import { Db } from "../links/db/sqlite";

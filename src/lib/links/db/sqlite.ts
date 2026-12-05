@@ -3,7 +3,6 @@ import { DatabaseSync } from "node:sqlite";
 import type { SyncStore, ViewStore } from "../../pacts/db";
 import type {
   Assignee,
-  Relations,
   CiJob,
   FetchedIssue,
   Issue,
@@ -13,6 +12,7 @@ import type {
   LabelDef,
   LabelRef,
   PullStatus,
+  Relations,
   Snapshot,
   StatedRef,
 } from "../../pacts/issues";
@@ -203,6 +203,19 @@ const ADDED_COLUMNS = [
   ["reviewers_json", "TEXT NOT NULL DEFAULT '[]'"],
 ] as const;
 
+/** The `issues` columns holding an issue's relations, as named parameters. */
+function relationColumns({ parent, subIssues, blockedByTotal }: Relations) {
+  return {
+    parent_repo: parent?.repo ?? null,
+    parent_number: parent?.number ?? null,
+    parent_state: parent?.state ?? null,
+    sub_total: subIssues.total,
+    sub_completed: subIssues.completed,
+    sub_percent: subIssues.percent,
+    blocked_by_total: blockedByTotal,
+  };
+}
+
 export class Db implements SyncStore, ViewStore {
   private readonly db: DatabaseSync;
 
@@ -266,9 +279,12 @@ export class Db implements SyncStore, ViewStore {
     if (issues.length === 0) return;
     const upsert = this.db.prepare(`
       INSERT INTO issues (repo, number, node_id, title, state, url, issue_type, author, created_at,
-        updated_at, closed_at, labels_json, assignees_json, parent_repo, parent_number, sub_total,
-        sub_completed, sub_percent, blocked_by_total, kind, linked_json, parent_state, reviewers_json)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        updated_at, closed_at, labels_json, assignees_json, kind, linked_json, reviewers_json,
+        parent_repo, parent_number, parent_state, sub_total, sub_completed, sub_percent,
+        blocked_by_total)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+        :parent_repo, :parent_number, :parent_state, :sub_total, :sub_completed, :sub_percent,
+        :blocked_by_total)
       ON CONFLICT (repo, number) DO UPDATE SET
         node_id = excluded.node_id, title = excluded.title, state = excluded.state, url = excluded.url,
         issue_type = excluded.issue_type, author = excluded.author, created_at = excluded.created_at,
@@ -284,6 +300,7 @@ export class Db implements SyncStore, ViewStore {
     this.transaction(() => {
       for (const issue of issues) {
         upsert.run(
+          relationColumns(issue),
           issue.repo,
           issue.number,
           issue.nodeId,
@@ -297,15 +314,8 @@ export class Db implements SyncStore, ViewStore {
           issue.closedAt,
           JSON.stringify(issue.labels),
           JSON.stringify(issue.assignees),
-          issue.parent?.repo ?? null,
-          issue.parent?.number ?? null,
-          issue.subIssues.total,
-          issue.subIssues.completed,
-          issue.subIssues.percent,
-          issue.blockedByTotal,
           issue.kind,
           JSON.stringify(issue.linked),
-          issue.parent?.state ?? null,
           JSON.stringify(issue.reviewers),
         );
         writeBlockedBy(issue.repo, issue.number, issue.blockedBy);
@@ -329,26 +339,17 @@ export class Db implements SyncStore, ViewStore {
 
   setRelations(repo: string, relations: Relations[]): void {
     const update = this.db.prepare(
-      `UPDATE issues SET parent_repo = ?, parent_number = ?, parent_state = ?, sub_total = ?,
-         sub_completed = ?, sub_percent = ?, blocked_by_total = ?
+      `UPDATE issues SET parent_repo = :parent_repo, parent_number = :parent_number,
+         parent_state = :parent_state, sub_total = :sub_total, sub_completed = :sub_completed,
+         sub_percent = :sub_percent, blocked_by_total = :blocked_by_total
        WHERE repo = ? AND number = ?`,
     );
     const writeBlockedBy = this.blockedByWriter();
     this.transaction(() => {
-      for (const { number, parent, subIssues, blockedBy, blockedByTotal } of relations) {
-        const { changes } = update.run(
-          parent?.repo ?? null,
-          parent?.number ?? null,
-          parent?.state ?? null,
-          subIssues.total,
-          subIssues.completed,
-          subIssues.percent,
-          blockedByTotal,
-          repo,
-          number,
-        );
+      for (const entry of relations) {
+        const { changes } = update.run(relationColumns(entry), repo, entry.number);
         // An issue the cache lacks gets its blockers with its row, from an issue page.
-        if (changes) writeBlockedBy(repo, number, blockedBy);
+        if (changes) writeBlockedBy(repo, entry.number, entry.blockedBy);
       }
     });
   }

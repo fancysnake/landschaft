@@ -6,11 +6,11 @@ import type { StatusState } from "./client";
 import { fakeGithub } from "../../../__fixtures__/github";
 import {
   type CheckContext,
-  fetchRelationsPage,
   fetchIssuesByNumber,
   fetchIssuesPage,
   fetchPullsPage,
   fetchPullStatuses,
+  fetchRelationsPage,
   fetchRepoLabels,
   fetchViewer,
   type IssueNode,

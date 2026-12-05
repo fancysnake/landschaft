@@ -1,10 +1,10 @@
 import type {
-  RelationsPage,
   CiBranch,
   Forge,
   IssuesByNumberPage,
   IssuesPage,
   PageOptions,
+  RelationsPage,
 } from "../../../pacts/forge";
 import type { GitlabClient } from "./client";
 

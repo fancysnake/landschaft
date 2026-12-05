@@ -1,11 +1,11 @@
 import type { Config } from "./config";
 import type {
-  Relations,
   CiJob,
   FetchedIssue,
   Issue,
   LabelDef,
   PullStatus,
+  Relations,
   Snapshot,
 } from "./issues";
 import type { SyncState } from "./sync";

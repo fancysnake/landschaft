@@ -4,11 +4,11 @@ import type { GithubClient } from "./client";
 import { batched } from "../batched";
 import { fetchCiBranchesPage, fetchCiJobs } from "./ci";
 import {
-  fetchRelationsPage,
   fetchIssuesByNumber,
   fetchIssuesPage,
   fetchPullsPage,
   fetchPullStatuses,
+  fetchRelationsPage,
   fetchRepoLabels,
   fetchViewer,
 } from "./issues";

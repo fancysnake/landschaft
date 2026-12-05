@@ -1,16 +1,16 @@
 import type {
-  RelationsPage,
   IssuesByNumberPage,
   IssuesPage,
   PageOptions,
   PullStatusPage,
+  RelationsPage,
 } from "../../../pacts/forge";
 import type {
-  Relations,
   FetchedIssue,
   IssueState,
   LabelDef,
   PullStatus,
+  Relations,
 } from "../../../pacts/issues";
 import type { PageInfo } from "../page";
 
