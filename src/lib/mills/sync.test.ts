@@ -9,8 +9,9 @@ import type {
   IssuesPage,
   PageOptions,
   PullStatusPage,
+  RelationsPage,
 } from "../pacts/forge";
-import type { CiJob, FetchedIssue, PullStatus } from "../pacts/issues";
+import type { CiJob, FetchedIssue, PullStatus, Relations } from "../pacts/issues";
 
 import { cachedIssue, DASHBOARD, makeIssue, makeJob, REPO } from "../__fixtures__/issues";
 import { Db } from "../links/db/sqlite";
@@ -25,6 +26,8 @@ interface ForgeData {
   pulls?: FetchedIssue[][];
   /** The issues a query by number finds. */
   known?: FetchedIssue[];
+  /** Pages of the open issues' relations. */
+  relations?: Relations[][];
   branches?: CiBranch[][];
   remaining?: number;
   /** PRs whose status is conflicting. */
@@ -42,6 +45,7 @@ function fakeForge({
   issues = [],
   pulls = [],
   known = [],
+  relations = [],
   remaining = 5000,
   conflicting = [],
   branches = [],
@@ -79,6 +83,10 @@ function fakeForge({
         hasNextPage: false,
         rateRemaining: remaining,
       };
+    }),
+    relationsPage: vi.fn(async (_: string, after: string | null): Promise<RelationsPage> => {
+      const { items, ...page } = paged(relations, after);
+      return { relations: items, ...page };
     }),
     pullStatuses: vi.fn(async function* (
       _: string,
@@ -373,6 +381,38 @@ describe("Syncer", () => {
 
     expect(cachedIssue(db, REPO, 7)?.statuses).toEqual(["is:conflicting"]);
     expect(forge.pullStatuses.mock.calls).toEqual([[REPO, [7]]]);
+  });
+
+  it("reads the relations of every open issue on an incremental sync, page by page", async () => {
+    db.setSyncState(REPO, {
+      lastSyncAt: "2026-05-01T11:00:00.000Z",
+      lastFullSyncAt: "2026-05-01T11:00:00.000Z",
+    });
+    db.upsertIssues(issues(1, 2));
+    const blocker = { repo: "acme/lib", number: 9, state: "OPEN" as const };
+    const none = { total: 0, completed: 0, percent: 0 };
+    const half = { total: 2, completed: 1, percent: 50 };
+    const forge = fakeForge({
+      relations: [
+        [{ number: 1, parent: null, subIssues: half, blockedBy: [blocker], blockedByTotal: 1 }],
+        [{ number: 2, parent: blocker, subIssues: none, blockedBy: [], blockedByTotal: 0 }],
+      ],
+    });
+
+    await syncerWith(db, forge).syncRepo(REPO);
+
+    expect(cachedIssue(db, REPO, 1)).toMatchObject({
+      subIssues: half,
+      blockedBy: [blocker],
+      blockedByTotal: 1,
+    });
+    expect(cachedIssue(db, REPO, 2)?.parent).toEqual(blocker);
+  });
+
+  it("reads no relations on a full sync, whose pages carry them", async () => {
+    const forge = fakeForge({ issues: [issues(1)] });
+    await syncerWith(db, forge).syncRepo(REPO);
+    expect(forge.relationsPage).not.toHaveBeenCalled();
   });
 
   /** Cached open PRs and a recent sync, so the next one is incremental and keeps them open. */

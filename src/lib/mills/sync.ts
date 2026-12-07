@@ -1,6 +1,6 @@
 import type { Config, Dashboard } from "../pacts/config";
 import type { SyncStore } from "../pacts/db";
-import type { CiBranch, Forge, PageOptions } from "../pacts/forge";
+import type { CiBranch, Forge, IssuesPage, PageOptions } from "../pacts/forge";
 import type { SyncRequest } from "../pacts/web";
 
 import { type CiJob, type Issue, type IssueRef, keyOf } from "../pacts/issues";
@@ -374,6 +374,7 @@ export class Syncer implements SyncService {
       }
 
       const closed = full ? this.db.closeMissing(repo, seen) : 0;
+      if (!full) await this.refreshRelations(forge, repo);
       upserted += await this.fetchAbovePulls(forge, repo, config);
       await this.refreshPullStatuses(forge, repo);
       await this.refreshCiJobs(forge, repo);
@@ -417,16 +418,33 @@ export class Syncer implements SyncService {
     seen: Set<number>,
   ): Promise<number> {
     let upserted = 0;
+    await this.eachPage(
+      (after) => fetchPage(repo, { ...query, after }),
+      (page) => {
+        this.db.upsertIssues(page.issues);
+        upserted += page.issues.length;
+        for (const issue of page.issues) seen.add(issue.number);
+      },
+    );
+    return upserted;
+  }
+
+  /**
+   * Passes every page of a cursor-paged query to `take`, spending the rate limit after each.
+   * `followUp` tells whether other requests follow the last page.
+   */
+  private async eachPage<P extends Omit<IssuesPage, "issues">>(
+    fetchPage: (after: string | null) => Promise<P>,
+    take: (page: P) => unknown,
+    followUp: () => boolean = () => false,
+  ): Promise<void> {
     let after: string | null = null;
     do {
-      const page = await fetchPage(repo, { ...query, after });
-      this.db.upsertIssues(page.issues);
-      upserted += page.issues.length;
-      for (const issue of page.issues) seen.add(issue.number);
+      const page = await fetchPage(after);
+      take(page);
       after = page.hasNextPage ? page.endCursor : null;
-      this.spend(page.rateRemaining, Boolean(after));
+      this.spend(page.rateRemaining, Boolean(after) || followUp());
     } while (after);
-    return upserted;
   }
 
   /**
@@ -459,6 +477,19 @@ export class Syncer implements SyncService {
     }
   }
 
+  /**
+   * Stores the relations of every open issue. A blocker, parent or sub-issue added, removed or
+   * closed leaves the issue's `updatedAt` alone, so an incremental sync's pages miss it. Every
+   * quick sync pays for this read: on GitHub about 1 rate-limit point per 100 issues, against
+   * about 3 for full issue pages.
+   */
+  private async refreshRelations(forge: Forge, repo: string): Promise<void> {
+    await this.eachPage(
+      (after) => forge.relationsPage(repo, after),
+      (page) => this.db.setRelations(repo, page.relations),
+    );
+  }
+
   /** Stores the statuses of every open PR in the cache. */
   private async refreshPullStatuses(forge: Forge, repo: string): Promise<void> {
     for await (const page of forge.pullStatuses(repo, this.db.openPullNumbers(repo))) {
@@ -474,13 +505,11 @@ export class Syncer implements SyncService {
    */
   private async refreshCiJobs(forge: Forge, repo: string): Promise<void> {
     const watched: CiBranch[] = [];
-    let after: string | null = null;
-    do {
-      const page = await forge.ciBranchesPage(repo, after);
-      watched.push(...page.branches);
-      after = page.hasNextPage ? page.endCursor : null;
-      this.spend(page.rateRemaining, Boolean(after) || watched.length > 0);
-    } while (after);
+    await this.eachPage(
+      (after) => forge.ciBranchesPage(repo, after),
+      (page) => watched.push(...page.branches),
+      () => watched.length > 0,
+    );
     const jobs: CiJob[] = [];
     const failed = new Set<string>();
     for await (const page of forge.ciJobs(repo, watched)) {

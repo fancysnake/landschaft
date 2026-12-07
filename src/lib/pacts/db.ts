@@ -1,5 +1,13 @@
 import type { Config } from "./config";
-import type { CiJob, FetchedIssue, Issue, LabelDef, PullStatus, Snapshot } from "./issues";
+import type {
+  CiJob,
+  FetchedIssue,
+  Issue,
+  LabelDef,
+  PullStatus,
+  Relations,
+  Snapshot,
+} from "./issues";
 import type { SyncState } from "./sync";
 
 /** The cache the sync writes. */
@@ -17,6 +25,8 @@ export interface SyncStore {
   listIssues(repos: string[]): Issue[];
   /** After a full sync: anything still open that the forge did not list is closed. */
   closeMissing(repo: string, seen: Set<number>): number;
+  /** Replaces the relations of the cached issues among `relations`. */
+  setRelations(repo: string, relations: Relations[]): void;
   openPullNumbers(repo: string): number[];
   setPullStatuses(repo: string, statuses: PullStatus[]): void;
   listCiJobs(repos: string[]): CiJob[];

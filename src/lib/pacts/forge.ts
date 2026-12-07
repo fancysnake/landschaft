@@ -1,4 +1,4 @@
-import type { CiJob, FetchedIssue, LabelDef, PullStatus } from "./issues";
+import type { CiJob, FetchedIssue, LabelDef, PullStatus, Relations } from "./issues";
 
 export interface IssuesPage {
   issues: FetchedIssue[];
@@ -22,6 +22,13 @@ export interface PageOptions {
   since: string | null;
   states: PageStates;
   after: string | null;
+}
+
+export interface RelationsPage {
+  relations: Relations[];
+  hasNextPage: boolean;
+  endCursor: string | null;
+  rateRemaining: number | null;
 }
 
 export interface PullStatusPage {
@@ -58,6 +65,8 @@ export interface Forge {
   pullsPage(repo: string, options: PageOptions): Promise<IssuesPage>;
   /** The issues with these numbers, paged like `pullStatuses`; one the forge lacks is left out. */
   issuesByNumber(repo: string, numbers: number[]): AsyncIterable<IssuesByNumberPage>;
+  /** The relations of every open issue, a page per call. */
+  relationsPage(repo: string, after: string | null): Promise<RelationsPage>;
   /** Statuses of the PRs, in as many pages as the forge splits them into; none for no PRs. */
   pullStatuses(repo: string, numbers: number[]): AsyncIterable<PullStatusPage>;
   ciBranchesPage(repo: string, after: string | null): Promise<CiBranchesPage>;

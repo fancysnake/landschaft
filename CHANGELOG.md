@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog], and this project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- A blocker, parent or sub-issue added to an issue, removed from it or closed shows on the next
+  sync. GitHub leaves the issue's update time alone on such a change, so the blocked state and
+  the sub-issue progress stayed as they were until the daily full sync.
+
 ## [6.2.0] - 2026-12-04
 
 ### Added
