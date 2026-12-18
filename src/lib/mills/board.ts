@@ -365,8 +365,8 @@ function labelShown(nodes: (FilterNode | null)[]): LabelShown {
   return (label) => !structural.has(labelKey(label.name));
 }
 
-/** GitLab lets an author review their own merge request, which is no review to mark. */
-const REVIEWING = parseFilter("reviewer:@me -author:@me");
+/** GitLab lets an author or assignee review their own merge request, which is no review to mark. */
+const REVIEWING = parseFilter("reviewer:@me -user:@me");
 
 /** `item` as a card showing `labels`. */
 const toCard = (item: Item, labels: LabelRef[], reviewing: boolean): Card => ({

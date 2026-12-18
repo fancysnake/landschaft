@@ -69,8 +69,8 @@ review threads awaiting the author, or draft state; each sync refreshes them for
 the PRs you were asked to review or have reviewed.
 
 A PR card shows a pill for each status that holds, whatever lane it is in: `conflict`, `CI ✗`,
-`CI …`, `comments`, `draft`, `approved` or `changes`. A PR you review and did not open carries
-a `review` pill, which tells it from your own in a shared lane.
+`CI …`, `comments`, `draft`, `approved` or `changes`. A PR you review, and neither opened nor are
+assigned to, carries a `review` pill, which tells it from your own in a shared lane.
 
 `has:pr` picks issues that an open PR closes (GitHub's "linked pull requests"), whoever
 opened the PR, as long as the PR is in one of the global repos; such an issue card shows a

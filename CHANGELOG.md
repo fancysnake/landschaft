@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog], and this project adheres to
 
 ## [Unreleased]
 
+### Changed
+
+- GitLab: a merge request assigned to you counts as yours. An assignee's note answers a review
+  thread for `is:unanswered`, and the failed pipeline jobs of the branch show for the assignees.
+- A PR you are assigned to and review carries no `review` pill, on GitHub too.
+
 ### Fixed
 
 - A blocker, parent or sub-issue added to an issue, removed from it or closed shows on the next
