@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { SyncStatus } from "../../lib/pacts/sync";
 
@@ -31,12 +31,13 @@ const HEALTH_DOT: Record<SyncHealth, { on: string; off: string }> = {
 
 /**
  * A chip's edge button. Its space stays reserved while the row has room, so the chips do not shift
- * on hover; in a crowded row it gives way before the name does.
+ * on hover; in a crowded row it gives way before the name does. A closed chip's edge takes no
+ * pointer, so nobody presses a button they cannot see.
  */
 const EDGE =
-  "grid h-5 w-5 min-w-0 shrink-[999] place-items-center overflow-hidden rounded-full opacity-0 transition-opacity duration-150 chip-open:opacity-100 hover:bg-white hover:text-neutral-950 focus-visible:outline-2 focus-visible:outline-sky-600 disabled:text-neutral-300 disabled:hover:bg-transparent motion-reduce:transition-none";
+  "pointer-events-none grid h-5 w-5 min-w-0 shrink-[999] place-items-center overflow-hidden rounded-full opacity-0 transition-opacity duration-150 chip-open:pointer-events-auto chip-open:opacity-100 hover:bg-white hover:text-neutral-950 focus-visible:outline-2 focus-visible:outline-sky-600 disabled:text-neutral-300 disabled:hover:bg-transparent motion-reduce:transition-none";
 
-/** A shrunk chip at its full width, laid over its neighbours, while hovered or focused by keyboard. */
+/** A shrunk chip at its full width, laid over its neighbours, while hovered, focused by keyboard or opened by a tap. */
 const OPEN = "chip-open:z-10 chip-open:w-max chip-open:shrink-0 chip-open:shadow-md";
 
 interface ChipProps {
@@ -44,19 +45,42 @@ interface ChipProps {
   on: boolean;
   alone: boolean;
   opensLeft: boolean;
+  opened: boolean;
   view: RepoSyncView;
+  onOpen(): void;
   onToggle(): void;
   onSync(): void;
   onOnly(): void;
 }
 
-function RepoChip({ repo, on, alone, opensLeft, view, onToggle, onSync, onOnly }: ChipProps) {
+function RepoChip({
+  repo,
+  on,
+  alone,
+  opensLeft,
+  opened,
+  view,
+  onOpen,
+  onToggle,
+  onSync,
+  onOnly,
+}: ChipProps) {
   const dot =
     view.phase === "idle" ? HEALTH_DOT[view.health][on ? "on" : "off"] : PHASE_DOT[view.phase];
   return (
     // The slot shrinks with the row; an open chip overflows it toward the middle of the row.
-    <div className={`group flex h-5.5 min-w-0 ${opensLeft ? "justify-end" : "justify-start"}`}>
+    <div
+      data-open={opened || undefined}
+      className={`group flex h-5.5 min-w-0 ${opensLeft ? "justify-end" : "justify-start"}`}
+    >
       <div
+        // Where nothing hovers, the first tap opens the chip and does nothing else. A click from
+        // the keyboard has no `detail` and passes: focus has opened the chip already.
+        onClickCapture={(event) => {
+          if (opened || event.detail === 0 || !matchMedia("(hover: none)").matches) return;
+          event.stopPropagation();
+          onOpen();
+        }}
         className={`relative flex h-full w-full min-w-0 items-center rounded-full border text-xs ${OPEN} ${
           on
             ? "border-neutral-300 bg-neutral-100 text-neutral-900"
@@ -115,12 +139,13 @@ interface Props {
  * A chip per repo on one line, its dot showing the sync state; the chips shrink together when the
  * line is too narrow. The name switches it on or off; hover or keyboard focus opens a shrunk chip
  * and reveals the edges: sync it on the left, show it alone on the right (pressed again, the repos
- * from before come back). Ends with a switch that turns them all on, or all off once they are all
- * on.
+ * from before come back). A touch screen opens a chip on the first tap and closes it on a tap
+ * outside it. Ends with a switch that turns them all on, or all off once they are all on.
  */
 export function RepoChips({ repos, shown, status, refreshMinutes, onChange, onSync }: Props) {
   const now = useNow();
   const [beforeOnly, setBeforeOnly] = useState<string[]>([]);
+  const [opened, setOpened] = useState<string | null>(null);
   const allOn = repos.every((repo) => shown.includes(repo));
   const sorted = repos.toSorted((a, b) => repoShortName(a).localeCompare(repoShortName(b)));
   const isAlone = (repo: string) => shown.length === 1 && shown[0] === repo;
@@ -134,6 +159,17 @@ export function RepoChips({ repos, shown, status, refreshMinutes, onChange, onSy
     onChange([repo]);
   }
 
+  useEffect(() => {
+    if (opened === null) return;
+    const close = (event: PointerEvent) => {
+      if (!(event.target instanceof Element && event.target.closest("[data-open]"))) {
+        setOpened(null);
+      }
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [opened]);
+
   return (
     <div role="group" aria-label="Repositories" className="flex items-center gap-1">
       {sorted.map((repo, index) => {
@@ -145,6 +181,8 @@ export function RepoChips({ repos, shown, status, refreshMinutes, onChange, onSy
             on={on}
             alone={isAlone(repo)}
             opensLeft={index >= sorted.length / 2}
+            opened={opened === repo}
+            onOpen={() => setOpened(repo)}
             view={repoSyncView(repo, status, refreshMinutes, now)}
             onToggle={() => onChange(on ? shown.filter((r) => r !== repo) : [...shown, repo])}
             onSync={() => onSync(repo)}
