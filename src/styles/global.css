@@ -19,7 +19,7 @@
   }
 }
 
-/* Inside a hovered or keyboard-focused `group`. Touch screens match the focus half only. */
+/* Inside a `group` that is hovered, keyboard-focused or marked `data-open`. Touch screens have no hover, so a tap sets the mark. */
 @custom-variant chip-open {
   @media (hover: hover) {
     &:is(:where(.group):hover *) {
@@ -28,6 +28,10 @@
   }
 
   &:is(:where(.group):has(:focus-visible) *) {
+    @slot;
+  }
+
+  &:is(:where(.group)[data-open] *) {
     @slot;
   }
 }
