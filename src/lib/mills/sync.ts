@@ -162,9 +162,10 @@ export class Syncer implements SyncService {
   private readonly userErrors = new Map<string, string>();
   /** Why `syncDue` last failed to pick a repo, until it next picks one. */
   private dueError: string | null = null;
-  private rateRemaining: number | null = null;
+  /** The rate limit each forge last reported; a late page of a switched-away backend lands in its own entry. */
+  private readonly rates = new Map<Forge, number>();
   private viewerLogin: string | null = null;
-  /** The backend `viewerLogin` and `rateRemaining` came from. */
+  /** The backend `viewerLogin` came from, and whose rate limit `status` shows. */
   private backend: Config["backend"] | null = null;
   /** Repos syncing now, each with whether a request forced the sync to be full. */
   private readonly inFlight = new Map<string, boolean>();
@@ -200,7 +201,7 @@ export class Syncer implements SyncService {
       seq: ++this.seq,
       lastSyncAt: this.lastSyncAt,
       lastError: [...this.userErrors.values(), this.dueError].filter(Boolean).join("; ") || null,
-      rateRemaining: this.rateRemaining,
+      rateRemaining: this.backend ? (this.rates.get(this.forges[this.backend]) ?? null) : null,
       inFlight: [...this.inFlight.keys()],
       queued: [...this.queue.keys()],
       repos: Object.fromEntries(
@@ -218,7 +219,7 @@ export class Syncer implements SyncService {
       this.backend = backend;
       this.viewerPromise = null;
       this.viewerLogin = null;
-      this.rateRemaining = null;
+      this.rates.delete(this.forges[backend]);
     }
     return this.forges[backend];
   }
@@ -356,17 +357,13 @@ export class Syncer implements SyncService {
         forced: Boolean(options.full),
         full,
       });
-      const fetchers: Forge["issuesPage"][] = [
-        (r, o) => forge.issuesPage(r, o),
-        (r, o) => forge.pullsPage(r, o),
-      ];
-      for (const fetchPage of fetchers) {
-        upserted += await this.drain(forge, fetchPage, repo, query, seen);
+      for (const method of ["issuesPage", "pullsPage"] as const) {
+        upserted += await this.drain(forge, method, repo, query, seen);
         // An open-only full sync misses what closed lately, which boards still show.
         if (plan.from) {
           upserted += await this.drain(
             forge,
-            fetchPage,
+            method,
             repo,
             { since: plan.from, states: "closed" },
             seen,
@@ -409,12 +406,12 @@ export class Syncer implements SyncService {
   }
 
   /**
-   * Upserts every page `fetchPage` returns, adding the numbers to `seen`; stops short when
+   * Upserts every page `forge[method]` returns, adding the numbers to `seen`; stops short when
    * the rate limit runs low. Returns how many issues it upserted.
    */
   private async drain(
     forge: Forge,
-    fetchPage: Forge["issuesPage"],
+    method: "issuesPage" | "pullsPage",
     repo: string,
     query: Omit<PageOptions, "after">,
     seen: Set<number>,
@@ -422,7 +419,7 @@ export class Syncer implements SyncService {
     let upserted = 0;
     await this.eachPage(
       forge,
-      (after) => fetchPage(repo, { ...query, after }),
+      (after) => forge[method](repo, { ...query, after }),
       (page) => {
         this.db.upsertIssues(page.issues);
         upserted += page.issues.length;
@@ -529,12 +526,12 @@ export class Syncer implements SyncService {
   }
 
   /**
-   * Records the rate limit left, when `forge` says and the config still names its backend; aborts
-   * the sync when it runs low and `more` requests follow.
+   * Records the rate limit `forge` reports under that forge; aborts the sync when it runs low and
+   * `more` requests follow.
    */
   private spend(forge: Forge, rateRemaining: number | null, more: boolean): void {
     if (rateRemaining === null) return;
-    if (this.backend && forge === this.forges[this.backend]) this.rateRemaining = rateRemaining;
+    this.rates.set(forge, rateRemaining);
     if (more && rateRemaining < RATE_FLOOR) {
       throw new Error(`rate limit nearly exhausted (${rateRemaining} left), sync aborted`);
     }
