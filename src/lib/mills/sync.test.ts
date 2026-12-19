@@ -753,6 +753,32 @@ describe("Syncer", () => {
       expect(syncer.status()).toMatchObject({ viewer: "lab-me", rateRemaining: null });
     });
 
+    it("keeps a late page of the old forge out of the rate limit", async () => {
+      const github = fakeForge();
+      const gitlab = fakeForge();
+      const syncer = syncerWith(db, github, { forges: { github, gitlab }, config: switchable });
+      github.issuesPage.mockImplementationOnce(async () => {
+        backend = "gitlab";
+        await syncer.viewer();
+        return EMPTY_PAGE;
+      });
+      await syncer.syncRepo(REPO);
+      expect(syncer.status().rateRemaining).toBeNull();
+    });
+
+    it("aborts a sync of the old forge when its rate limit runs low", async () => {
+      const github = fakeForge();
+      const gitlab = fakeForge();
+      const syncer = syncerWith(db, github, { forges: { github, gitlab }, config: switchable });
+      github.issuesPage.mockImplementationOnce(async () => {
+        backend = "gitlab";
+        await syncer.viewer();
+        return { ...EMPTY_PAGE, hasNextPage: true, endCursor: "c1", rateRemaining: 1 };
+      });
+      await expect(syncer.syncRepo(REPO)).rejects.toThrow("rate limit nearly exhausted");
+      expect(syncer.status().rateRemaining).toBeNull();
+    });
+
     it("finishes a running sync on the forge it started with", async () => {
       const github = fakeForge();
       const gitlab = fakeForge();

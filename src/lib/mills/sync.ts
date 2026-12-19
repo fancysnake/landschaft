@@ -361,10 +361,11 @@ export class Syncer implements SyncService {
         (r, o) => forge.pullsPage(r, o),
       ];
       for (const fetchPage of fetchers) {
-        upserted += await this.drain(fetchPage, repo, query, seen);
+        upserted += await this.drain(forge, fetchPage, repo, query, seen);
         // An open-only full sync misses what closed lately, which boards still show.
         if (plan.from) {
           upserted += await this.drain(
+            forge,
             fetchPage,
             repo,
             { since: plan.from, states: "closed" },
@@ -412,6 +413,7 @@ export class Syncer implements SyncService {
    * the rate limit runs low. Returns how many issues it upserted.
    */
   private async drain(
+    forge: Forge,
     fetchPage: Forge["issuesPage"],
     repo: string,
     query: Omit<PageOptions, "after">,
@@ -419,6 +421,7 @@ export class Syncer implements SyncService {
   ): Promise<number> {
     let upserted = 0;
     await this.eachPage(
+      forge,
       (after) => fetchPage(repo, { ...query, after }),
       (page) => {
         this.db.upsertIssues(page.issues);
@@ -430,10 +433,12 @@ export class Syncer implements SyncService {
   }
 
   /**
-   * Passes every page of a cursor-paged query to `take`, spending the rate limit after each.
+   * Passes every page of a cursor-paged query on `forge` to `take`, spending the rate limit after
+   * each.
    * `followUp` tells whether other requests follow the last page.
    */
   private async eachPage<P extends Omit<IssuesPage, "issues">>(
+    forge: Forge,
     fetchPage: (after: string | null) => Promise<P>,
     take: (page: P) => unknown,
     followUp: () => boolean = () => false,
@@ -443,7 +448,7 @@ export class Syncer implements SyncService {
       const page = await fetchPage(after);
       take(page);
       after = page.hasNextPage ? page.endCursor : null;
-      this.spend(page.rateRemaining, Boolean(after) || followUp());
+      this.spend(forge, page.rateRemaining, Boolean(after) || followUp());
     } while (after);
   }
 
@@ -471,7 +476,7 @@ export class Syncer implements SyncService {
         for await (const page of forge.issuesByNumber(target, numbers)) {
           this.db.upsertIssues(page.issues);
           upserted += page.issues.length;
-          this.spend(page.rateRemaining, page.hasNextPage);
+          this.spend(forge, page.rateRemaining, page.hasNextPage);
         }
       }
     }
@@ -485,6 +490,7 @@ export class Syncer implements SyncService {
    */
   private async refreshRelations(forge: Forge, repo: string): Promise<void> {
     await this.eachPage(
+      forge,
       (after) => forge.relationsPage(repo, after),
       (page) => this.db.setRelations(repo, page.relations),
     );
@@ -494,7 +500,7 @@ export class Syncer implements SyncService {
   private async refreshPullStatuses(forge: Forge, repo: string): Promise<void> {
     for await (const page of forge.pullStatuses(repo, this.db.openPullNumbers(repo))) {
       this.db.setPullStatuses(repo, page.statuses);
-      this.spend(page.rateRemaining, page.hasNextPage);
+      this.spend(forge, page.rateRemaining, page.hasNextPage);
     }
   }
 
@@ -506,6 +512,7 @@ export class Syncer implements SyncService {
   private async refreshCiJobs(forge: Forge, repo: string): Promise<void> {
     const watched: CiBranch[] = [];
     await this.eachPage(
+      forge,
       (after) => forge.ciBranchesPage(repo, after),
       (page) => watched.push(...page.branches),
       () => watched.length > 0,
@@ -515,19 +522,19 @@ export class Syncer implements SyncService {
     for await (const page of forge.ciJobs(repo, watched)) {
       jobs.push(...page.jobs);
       for (const name of page.failed) failed.add(name);
-      this.spend(page.rateRemaining, page.hasNextPage);
+      this.spend(forge, page.rateRemaining, page.hasNextPage);
     }
     jobs.push(...this.db.listCiJobs([repo]).filter((job) => failed.has(job.branch)));
     this.db.setCiJobs(repo, jobs);
   }
 
   /**
-   * Records the rate limit left, when the forge says; aborts the sync when it runs low and `more`
-   * requests follow.
+   * Records the rate limit left, when `forge` says and the config still names its backend; aborts
+   * the sync when it runs low and `more` requests follow.
    */
-  private spend(rateRemaining: number | null, more: boolean): void {
+  private spend(forge: Forge, rateRemaining: number | null, more: boolean): void {
     if (rateRemaining === null) return;
-    this.rateRemaining = rateRemaining;
+    if (this.backend && forge === this.forges[this.backend]) this.rateRemaining = rateRemaining;
     if (more && rateRemaining < RATE_FLOOR) {
       throw new Error(`rate limit nearly exhausted (${rateRemaining} left), sync aborted`);
     }
