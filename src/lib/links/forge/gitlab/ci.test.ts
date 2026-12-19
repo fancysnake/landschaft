@@ -35,6 +35,7 @@ const mergeRequest = (overrides: Partial<BranchMergeRequestNode> = {}): BranchMe
   closedAt: null,
   diffHeadSha: "abc",
   author: { username: "bob" },
+  assignees: { nodes: [] },
   sourceProjectId: 1,
   targetProjectId: 1,
   ...overrides,
@@ -65,6 +66,15 @@ describe("toCiJobs", () => {
 
   it("adds the user who started the pipeline to the authors", () => {
     expect(jobsOf(pipeline({ user: { username: "cy" } }))[0]?.authors).toEqual(["ann", "cy"]);
+  });
+
+  it("adds the assignees of the open merge request to the authors", () => {
+    const assigned = mergeRequest({
+      assignees: { nodes: [{ username: "cy" }, { username: "bob" }] },
+    });
+    expect(jobsOf(pipeline(), [assigned])[0]?.authors).toEqual(["ann", "bob", "cy"]);
+    const closed = { ...assigned, state: "closed" as const };
+    expect(jobsOf(pipeline(), [closed])[0]?.authors).toEqual(["ann"]);
   });
 
   it("drops a job that is allowed to fail", () => {

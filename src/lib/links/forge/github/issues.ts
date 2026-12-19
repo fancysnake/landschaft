@@ -360,6 +360,7 @@ export interface PullStatusNode {
   mergeable: "MERGEABLE" | "CONFLICTING" | "UNKNOWN";
   reviewDecision: "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED" | null;
   author: Login | null;
+  assignees: { nodes: { login: string }[] };
   commits: {
     nodes: {
       commit: {
@@ -372,9 +373,13 @@ export interface PullStatusNode {
   };
 }
 
-/** Unanswered: an unresolved review thread whose last comment is not the PR author's. */
+/**
+ * Unanswered: an unresolved review thread whose last comment is neither the PR author's nor an
+ * assignee's.
+ */
 export function toPullStatus(node: PullStatusNode): PullStatus {
-  const author = node.author?.login;
+  const owners = new Set([node.author?.login, ...node.assignees.nodes.map((user) => user.login)]);
+  owners.delete(undefined);
   const rollup = node.commits.nodes[0]?.commit.statusCheckRollup;
   const holds: Record<PullStatusLabel, boolean> = {
     "is:conflicting": node.mergeable === "CONFLICTING",
@@ -382,7 +387,7 @@ export function toPullStatus(node: PullStatusNode): PullStatus {
     "is:ci:failed": isRed(rollup?.state),
     "is:ci:running": rollup?.contexts.nodes.some(isRunning) ?? false,
     "is:unanswered": node.reviewThreads.nodes.some(
-      (thread) => !thread.isResolved && thread.comments.nodes[0]?.author?.login !== author,
+      (thread) => !thread.isResolved && !owners.has(thread.comments.nodes[0]?.author?.login),
     ),
     "is:draft": node.isDraft,
     "is:approved": node.reviewDecision === "APPROVED",
@@ -394,7 +399,7 @@ export function toPullStatus(node: PullStatusNode): PullStatus {
 /** Each PR is its own aliased field. ponytail: first 100 checks and review threads. */
 function pullStatusField(number: number): string {
   return `pr${number}: pullRequest(number: ${number}) {
-    number isDraft mergeable reviewDecision author { login }
+    number isDraft mergeable reviewDecision author { login } assignees(first: 10) { nodes { login } }
     commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 100) { nodes {
       type: __typename
       ... on CheckRun { status }

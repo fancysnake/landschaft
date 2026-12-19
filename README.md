@@ -120,7 +120,8 @@ repos after `repo:` and users after `user:`, `author:` and `assignee:`.
   - `has:parent-issue`, `has:sub-issues`, `parent-issue:owner/repo#12`.
   - PR statuses: `is:conflicting` (merge conflicts), `is:ci:failed` (the last
     commit shows GitHub's red ✗), `is:ci:running` (a check has not finished),
-    `is:unanswered` (an unresolved review thread whose last comment is not the PR author's)
+    `is:unanswered` (an unresolved review thread whose last comment is not the PR author's or an
+    assignee's)
     `is:draft` (a draft PR), `is:approved` (the reviewers approved) and
     `is:changes-requested` (a reviewer asked for changes).
     `is:pr is:conflicting|ci:failed|unanswered` gathers the PRs waiting on their author.

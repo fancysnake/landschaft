@@ -5,6 +5,14 @@ import type { PageInfo } from "../page";
 import { PULL_STATUS_NAMES, type PullStatusLabel } from "../../../pacts/status";
 import { type GitlabClient, GitlabError } from "./client";
 
+/** The GraphQL fields that name who owns a merge request: its author and assignees. */
+export const OWNER_FIELDS = "author { username } assignees(first: 10) { nodes { username } }";
+
+/** The usernames of a merge request's author and assignees; a deleted author has none. */
+export function ownerNames(mr: { author: User | null; assignees: { nodes: User[] } }): string[] {
+  return [mr.author, ...mr.assignees.nodes].flatMap((user) => (user ? [user.username] : []));
+}
+
 export interface User {
   username: string;
 }
@@ -154,6 +162,7 @@ export interface StatusNode {
   shouldBeRebased: boolean;
   approved: boolean;
   author: User | null;
+  assignees: { nodes: User[] };
   headPipeline: { status: PipelineStatus } | null;
   reviewers: { nodes: { mergeRequestInteraction: { reviewState: ReviewState | null } | null }[] };
   discussions: {
@@ -173,7 +182,7 @@ query MergeRequestStatuses($path: ID!, $iids: [String!]) {
     mergeRequests(iids: $iids, first: 50) {
       nodes {
         iid draft conflicts shouldBeRebased approved
-        author { username }
+        ${OWNER_FIELDS}
         headPipeline { status }
         reviewers(first: 20) { nodes { mergeRequestInteraction { reviewState } } }
         discussions(first: 100) {
@@ -186,11 +195,11 @@ query MergeRequestStatuses($path: ID!, $iids: [String!]) {
 
 /**
  * Conflicting: merge conflicts, or a rebase the fast-forward merge needs first. Unanswered: an
- * unresolved thread whose last note is not the author's. A reviewer who asked
+ * unresolved thread whose last note is neither the author's nor an assignee's. A reviewer who asked
  * for changes outweighs the approvals, as on GitHub.
  */
 export function toPullStatus(node: StatusNode): PullStatus {
-  const author = node.author?.username;
+  const owners = new Set(ownerNames(node));
   const pipeline = node.headPipeline?.status;
   const changesRequested = node.reviewers.nodes.some(
     (reviewer) => reviewer.mergeRequestInteraction?.reviewState === "REQUESTED_CHANGES",
@@ -201,7 +210,9 @@ export function toPullStatus(node: StatusNode): PullStatus {
     "is:ci:running": pipeline !== undefined && RUNNING.has(pipeline),
     "is:unanswered": node.discussions.nodes.some(
       (thread) =>
-        thread.resolvable && !thread.resolved && thread.notes.nodes[0]?.author?.username !== author,
+        thread.resolvable &&
+        !thread.resolved &&
+        !owners.has(thread.notes.nodes[0]?.author?.username ?? ""),
     ),
     "is:draft": node.draft,
     "is:approved": node.approved && !changesRequested,

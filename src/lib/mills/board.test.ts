@@ -176,11 +176,18 @@ describe("scopedRepos", () => {
 });
 
 describe("reviewing", () => {
-  it("marks the PRs the viewer reviews and did not author", () => {
+  it("marks the PRs the viewer reviews and neither authored nor is assigned to", () => {
     const pulls = [
       makeIssue({ number: 1, kind: "pr", author: "ann", reviewers: ["me"] }),
       makeIssue({ number: 2, kind: "pr", author: "me", reviewers: ["me", "ann"] }),
       makeIssue({ number: 3, kind: "pr", author: "ann", reviewers: ["bob"] }),
+      makeIssue({
+        number: 4,
+        kind: "pr",
+        author: "ann",
+        assignees: [{ login: "me", avatarUrl: "" }],
+        reviewers: ["me"],
+      }),
     ];
     const marked = (viewer: string | null) =>
       unmatchedItems(snapshot(pulls), [], { ...EVERYONE, viewer })
