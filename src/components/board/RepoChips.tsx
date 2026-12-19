@@ -59,13 +59,17 @@ function RepoChip({ repo, on, alone, opensLeft, view, onToggle, onSync, onOnly }
 
   useEffect(() => {
     if (!opened) return;
-    const close = (event: PointerEvent) => {
+    const close = (event: Event) => {
       if (!(event.target instanceof Node && slot.current?.contains(event.target))) {
         setOpened(false);
       }
     };
     document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
+    document.addEventListener("focusin", close);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("focusin", close);
+    };
   }, [opened]);
 
   return (
@@ -141,8 +145,8 @@ interface Props {
  * A chip per repo on one line, its dot showing the sync state; the chips shrink together when the
  * line is too narrow. The name switches it on or off; hover or keyboard focus opens a shrunk chip
  * and reveals the edges: sync it on the left, show it alone on the right (pressed again, the repos
- * from before come back). A touch screen opens a chip on the first tap and closes it on a tap
- * outside it. Ends with a switch that turns them all on, or all off once they are all on.
+ * from before come back). A touch screen opens a chip on the first tap and closes it on a tap or
+ * a focus move outside it. Ends with a switch that turns them all on, or all off once they are all on.
  */
 export function RepoChips({ repos, shown, status, refreshMinutes, onChange, onSync }: Props) {
   const now = useNow();
