@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { SyncStatus } from "../../lib/pacts/sync";
 
@@ -45,31 +45,33 @@ interface ChipProps {
   on: boolean;
   alone: boolean;
   opensLeft: boolean;
-  opened: boolean;
   view: RepoSyncView;
-  onOpen(): void;
   onToggle(): void;
   onSync(): void;
   onOnly(): void;
 }
 
-function RepoChip({
-  repo,
-  on,
-  alone,
-  opensLeft,
-  opened,
-  view,
-  onOpen,
-  onToggle,
-  onSync,
-  onOnly,
-}: ChipProps) {
+function RepoChip({ repo, on, alone, opensLeft, view, onToggle, onSync, onOnly }: ChipProps) {
+  const [opened, setOpened] = useState(false);
+  const slot = useRef<HTMLDivElement>(null);
   const dot =
     view.phase === "idle" ? HEALTH_DOT[view.health][on ? "on" : "off"] : PHASE_DOT[view.phase];
+
+  useEffect(() => {
+    if (!opened) return;
+    const close = (event: PointerEvent) => {
+      if (!(event.target instanceof Node && slot.current?.contains(event.target))) {
+        setOpened(false);
+      }
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [opened]);
+
   return (
     // The slot shrinks with the row; an open chip overflows it toward the middle of the row.
     <div
+      ref={slot}
       data-open={opened || undefined}
       className={`group flex h-5.5 min-w-0 ${opensLeft ? "justify-end" : "justify-start"}`}
     >
@@ -79,7 +81,7 @@ function RepoChip({
         onClickCapture={(event) => {
           if (opened || event.detail === 0 || !matchMedia("(hover: none)").matches) return;
           event.stopPropagation();
-          onOpen();
+          setOpened(true);
         }}
         className={`relative flex h-full w-full min-w-0 items-center rounded-full border text-xs ${OPEN} ${
           on
@@ -145,7 +147,6 @@ interface Props {
 export function RepoChips({ repos, shown, status, refreshMinutes, onChange, onSync }: Props) {
   const now = useNow();
   const [beforeOnly, setBeforeOnly] = useState<string[]>([]);
-  const [opened, setOpened] = useState<string | null>(null);
   const allOn = repos.every((repo) => shown.includes(repo));
   const sorted = repos.toSorted((a, b) => repoShortName(a).localeCompare(repoShortName(b)));
   const isAlone = (repo: string) => shown.length === 1 && shown[0] === repo;
@@ -159,17 +160,6 @@ export function RepoChips({ repos, shown, status, refreshMinutes, onChange, onSy
     onChange([repo]);
   }
 
-  useEffect(() => {
-    if (opened === null) return;
-    const close = (event: PointerEvent) => {
-      if (!(event.target instanceof Element && event.target.closest("[data-open]"))) {
-        setOpened(null);
-      }
-    };
-    document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
-  }, [opened]);
-
   return (
     <div role="group" aria-label="Repositories" className="flex items-center gap-1">
       {sorted.map((repo, index) => {
@@ -181,8 +171,6 @@ export function RepoChips({ repos, shown, status, refreshMinutes, onChange, onSy
             on={on}
             alone={isAlone(repo)}
             opensLeft={index >= sorted.length / 2}
-            opened={opened === repo}
-            onOpen={() => setOpened(repo)}
             view={repoSyncView(repo, status, refreshMinutes, now)}
             onToggle={() => onChange(on ? shown.filter((r) => r !== repo) : [...shown, repo])}
             onSync={() => onSync(repo)}
