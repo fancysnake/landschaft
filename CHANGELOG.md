@@ -9,8 +9,9 @@ The format is based on [Keep a Changelog], and this project adheres to
 
 ### Changed
 
-- GitLab: a merge request assigned to you counts as yours. An assignee's note answers a review
-  thread for `is:unanswered`, and the failed pipeline jobs of the branch show for the assignees.
+- GitLab: a merge request assigned to you counts as yours. The failed pipeline jobs of the branch
+  show for the assignees.
+- An assignee's comment answers a review thread for `is:unanswered`, on GitHub and GitLab.
 - A PR you are assigned to and review carries no `review` pill, on GitHub too.
 
 ### Fixed

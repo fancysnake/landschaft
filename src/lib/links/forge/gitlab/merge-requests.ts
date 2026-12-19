@@ -5,6 +5,14 @@ import type { PageInfo } from "../page";
 import { PULL_STATUS_NAMES, type PullStatusLabel } from "../../../pacts/status";
 import { type GitlabClient, GitlabError } from "./client";
 
+/** The GraphQL fields that name who owns a merge request: its author and assignees. */
+export const OWNER_FIELDS = "author { username } assignees(first: 10) { nodes { username } }";
+
+/** The usernames of a merge request's author and assignees; a deleted author has none. */
+export function ownerNames(mr: { author: User | null; assignees: { nodes: User[] } }): string[] {
+  return [mr.author, ...mr.assignees.nodes].flatMap((user) => (user ? [user.username] : []));
+}
+
 export interface User {
   username: string;
 }
@@ -174,8 +182,7 @@ query MergeRequestStatuses($path: ID!, $iids: [String!]) {
     mergeRequests(iids: $iids, first: 50) {
       nodes {
         iid draft conflicts shouldBeRebased approved
-        author { username }
-        assignees(first: 10) { nodes { username } }
+        ${OWNER_FIELDS}
         headPipeline { status }
         reviewers(first: 20) { nodes { mergeRequestInteraction { reviewState } } }
         discussions(first: 100) {
@@ -192,7 +199,7 @@ query MergeRequestStatuses($path: ID!, $iids: [String!]) {
  * for changes outweighs the approvals, as on GitHub.
  */
 export function toPullStatus(node: StatusNode): PullStatus {
-  const owners = new Set([node.author, ...node.assignees.nodes].map((user) => user?.username));
+  const owners = new Set(ownerNames(node));
   const pipeline = node.headPipeline?.status;
   const changesRequested = node.reviewers.nodes.some(
     (reviewer) => reviewer.mergeRequestInteraction?.reviewState === "REQUESTED_CHANGES",
@@ -205,7 +212,7 @@ export function toPullStatus(node: StatusNode): PullStatus {
       (thread) =>
         thread.resolvable &&
         !thread.resolved &&
-        !owners.has(thread.notes.nodes[0]?.author?.username),
+        !owners.has(thread.notes.nodes[0]?.author?.username ?? ""),
     ),
     "is:draft": node.draft,
     "is:approved": node.approved && !changesRequested,
