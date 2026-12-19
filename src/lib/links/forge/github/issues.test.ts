@@ -115,6 +115,7 @@ function statusNode(overrides: Partial<PullStatusNode> = {}): PullStatusNode {
     mergeable: "MERGEABLE",
     reviewDecision: null,
     author: { login: "bob" },
+    assignees: { nodes: [] },
     commits: { nodes: [] },
     reviewThreads: { nodes: [] },
     ...overrides,
@@ -201,6 +202,14 @@ describe("toPullStatus", () => {
     expect(unanswered([thread(false, null)])).toBe(true);
     expect(unanswered([thread(false, "bob")])).toBe(false);
     expect(unanswered([thread(true, "carol")])).toBe(false);
+  });
+
+  it("counts an assignee's reply as an answer", () => {
+    const pull = statusNode({
+      assignees: { nodes: [{ login: "cy" }] },
+      reviewThreads: { nodes: [thread(false, "cy")] },
+    });
+    expect(toPullStatus(pull).statuses).toEqual([]);
   });
 });
 

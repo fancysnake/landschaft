@@ -40,7 +40,7 @@ export interface IssueItemCard {
   statuses: PullStatusLabel[];
   /** An open PR closes it. */
   hasPr: boolean;
-  /** A PR the viewer reviews and did not author. */
+  /** A PR the viewer reviews and neither authored nor is assigned to. */
   reviewing: boolean;
   createdAt: string;
   updatedAt: string;

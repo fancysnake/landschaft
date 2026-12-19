@@ -64,13 +64,14 @@ The same switch in `landschaft.config.json`:
 `reviewer:` picks the merge requests a user was asked to review. Two lanes split your own work
 from your reviews:
 
-| Lane      | Filter                           |
-| --------- | -------------------------------- |
-| Mine      | `is:pr author:@me`               |
-| To review | `is:pr reviewer:@me -author:@me` |
+| Lane      | Filter                         |
+| --------- | ------------------------------ |
+| Mine      | `is:pr user:@me`               |
+| To review | `is:pr reviewer:@me -user:@me` |
 
-A card you review and did not open also carries a `review` pill. Review state narrows either
-lane: `is:approved`, `is:changes-requested`. For example, `reviewer:@me -author:@me
+`user:` matches the author and the assignees, so a merge request assigned to you is yours. A
+card you review that is not yours also carries a `review` pill. Review state narrows either
+lane: `is:approved`, `is:changes-requested`. For example, `reviewer:@me -user:@me
 -is:approved` drops the merge requests GitLab reports approved, unless a reviewer requested
 changes. Approval counts for the whole merge request, not for your own review.
 
@@ -79,16 +80,16 @@ assigned to or review.
 
 ## What a merge request shows
 
-| Filter                 | Holds when                                                     |
-| ---------------------- | -------------------------------------------------------------- |
-| `is:draft`             | The merge request is a draft                                   |
-| `is:conflicting`       | It has merge conflicts, or needs a rebase to fast-forward      |
-| `is:ci:failed`         | Its head pipeline failed                                       |
-| `is:ci:running`        | Its head pipeline is created, pending or running               |
-| `is:unanswered`        | An unresolved thread ends with a note that is not the author's |
-| `is:approved`          | GitLab reports it approved, and no reviewer requested changes  |
-| `is:changes-requested` | A reviewer requested changes                                   |
-| `is:closed`            | It is closed or merged; see the dashboard's `closedDays`       |
+| Filter                 | Holds when                                                                      |
+| ---------------------- | ------------------------------------------------------------------------------- |
+| `is:draft`             | The merge request is a draft                                                    |
+| `is:conflicting`       | It has merge conflicts, or needs a rebase to fast-forward                       |
+| `is:ci:failed`         | Its head pipeline failed                                                        |
+| `is:ci:running`        | Its head pipeline is created, pending or running                                |
+| `is:unanswered`        | An unresolved thread ends with a note that is not the author's or an assignee's |
+| `is:approved`          | GitLab reports it approved, and no reviewer requested changes                   |
+| `is:changes-requested` | A reviewer requested changes                                                    |
+| `is:closed`            | It is closed or merged; see the dashboard's `closedDays`                        |
 
 A pipeline that waits for a manual job or a schedule counts as neither failed nor running.
 
@@ -97,8 +98,8 @@ A pipeline that waits for a manual job or a schedule counts as neither failed no
 A branch whose newest pipeline failed gives one `is:ci-job` card per failed job, as on GitHub. A
 job that is allowed to fail gives none. A branch gives none once its merge request is merged.
 The card belongs to the author of the pipeline's commit, to the user who started the pipeline
-and to the author of the open merge request from the branch. A merge request from a fork does
-not count, even when its branch has the same name.
+and to the author and assignees of the open merge request from the branch. A merge request from
+a fork does not count, even when its branch has the same name.
 
 Merged-results and merge-train pipelines run on a merge request ref, not on a branch, so their
 failed jobs give no cards; the `is:ci:failed` pill on the merge request still shows them.

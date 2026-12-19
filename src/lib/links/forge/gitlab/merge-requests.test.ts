@@ -134,6 +134,7 @@ const statusNode = (overrides: Partial<StatusNode> = {}): StatusNode => ({
   shouldBeRebased: false,
   approved: false,
   author: { username: "ann" },
+  assignees: { nodes: [] },
   headPipeline: null,
   reviewers: { nodes: [] },
   discussions: { nodes: [] },
@@ -189,6 +190,17 @@ describe("toPullStatus", () => {
     expect(unanswered(thread(true, false, "ann"))).toBe(false);
     expect(unanswered(thread(true, true, "bob"))).toBe(false);
     expect(unanswered(thread(false, false, "bob"))).toBe(false);
+  });
+
+  it("takes an assignee's note for an answer", () => {
+    const assigned = { assignees: { nodes: [{ username: "bob" }] } };
+    const unanswered = (last: string) =>
+      statuses({ ...assigned, discussions: { nodes: [thread(true, false, last)] } }).includes(
+        "is:unanswered",
+      );
+    expect(unanswered("bob")).toBe(false);
+    expect(unanswered("ann")).toBe(false);
+    expect(unanswered("cy")).toBe(true);
   });
 });
 

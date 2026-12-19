@@ -3,7 +3,7 @@ import type { CiJob } from "../../../pacts/issues";
 import type { PageInfo } from "../page";
 import type { GitlabClient } from "./client";
 
-import { found, type State, type User } from "./merge-requests";
+import { found, OWNER_FIELDS, ownerNames, type State, type User } from "./merge-requests";
 
 /**
  * `scope: BRANCHES` keeps the newest pipeline of each branch that still exists.
@@ -63,6 +63,7 @@ export interface BranchMergeRequestNode {
   closedAt: string | null;
   diffHeadSha: string | null;
   author: User | null;
+  assignees: { nodes: User[] };
   /** Differs from `targetProjectId` for a fork; null once the fork is deleted. */
   sourceProjectId: number | null;
   targetProjectId: number;
@@ -71,8 +72,8 @@ export interface BranchMergeRequestNode {
 /**
  * The failed jobs of `branch`'s newest `pipeline`, none once a merged merge request has its
  * commit as head. A job allowed to fail is no failure. `authors` are the commit's author, the
- * user who started the pipeline and the author of the open merge request. A fork's merge request
- * is ignored: its source branch shares only the name.
+ * user who started the pipeline, and the author and assignees of the open merge request. A fork's
+ * merge request is ignored: its source branch shares only the name.
  */
 export function toCiJobs(
   gitlab: GitlabClient,
@@ -87,9 +88,10 @@ export function toCiJobs(
   const open = own.find((mr) => mr.state === "opened" || mr.state === "locked");
   // Without an open merge request, the newest closed one whose head is this commit ran the jobs.
   const mr = open ?? own.find((each) => each.state === "closed" && atHead(each));
-  const authors = [pipeline.commit?.author, pipeline.user, open?.author].flatMap((user) =>
-    user ? [user.username] : [],
-  );
+  const authors = [
+    ...[pipeline.commit?.author, pipeline.user].flatMap((user) => (user ? [user.username] : [])),
+    ...(open ? ownerNames(open) : []),
+  ];
   const pr = mr && {
     number: Number(mr.iid),
     url: mr.webUrl ?? gitlab.absolute(`${repo}/-/merge_requests/${mr.iid}`),
@@ -129,7 +131,7 @@ const ciBranchFields = (index: number) => `
     }
   } }
   m${index}: mergeRequests(sourceBranches: [$b${index}], sort: CREATED_DESC, first: 10) {
-    nodes { iid webUrl state closedAt diffHeadSha sourceProjectId targetProjectId author { username } }
+    nodes { iid webUrl state closedAt diffHeadSha sourceProjectId targetProjectId ${OWNER_FIELDS} }
   }`;
 
 type CiJobsProject = Record<`p${number}`, { nodes: PipelineNode[] }> &
