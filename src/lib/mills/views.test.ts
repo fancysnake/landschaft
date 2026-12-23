@@ -42,6 +42,11 @@ describe("Views", () => {
     expect(board.total).toBe(0);
   });
 
+  it("hands the nav the repos switched off", async () => {
+    const nav = await views([], [REPO]).nav();
+    expect(nav.hidden).toEqual([REPO]);
+  });
+
   it("finds no inbox under a board's id", async () => {
     await expect(views().inbox(DASHBOARD.id, {})).rejects.toThrow(NotFoundError);
   });

@@ -18,6 +18,7 @@ import { POST as sync } from "./sync";
 
 let db: Db;
 let services: (hidden: string[]) => Services;
+let syncer: Syncer;
 
 vi.mock("../../lib/inits", () => ({ getApp: () => ({ services }) }));
 
@@ -34,7 +35,7 @@ beforeEach(() => {
     },
   };
   const forge = new GithubForge(offline);
-  const syncer = new Syncer({
+  syncer = new Syncer({
     db,
     forges: { github: forge, gitlab: forge },
     config: store.load,
@@ -45,7 +46,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  await services([]).sync.syncAll([]);
+  await syncer.syncAll([]);
   db.close();
 });
 
@@ -81,7 +82,7 @@ describe("POST /api/sync", () => {
     const response = await call(sync, "/api/sync", { body: {} });
     expect(response).toMatchObject({ status: 202, body: { run: 1, status: { runs: 0 } } });
     await vi.waitFor(() =>
-      expect(services([]).sync.status()).toMatchObject({ runs: 1, lastError: `${REPO}: offline` }),
+      expect(syncer.status()).toMatchObject({ runs: 1, lastError: `${REPO}: offline` }),
     );
   });
 

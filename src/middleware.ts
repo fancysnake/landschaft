@@ -9,8 +9,7 @@ import { hiddenRepos } from "./lib/pacts/web";
  * from pausing.
  */
 export const onRequest: MiddlewareHandler = (context, next) => {
-  context.locals.hidden = hiddenRepos(context.cookies);
-  context.locals.services = getApp().services(context.locals.hidden);
+  context.locals.services = getApp().services(hiddenRepos(context.cookies));
   context.locals.services.sync.noteRequest();
   return next();
 };
