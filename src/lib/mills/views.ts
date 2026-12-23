@@ -32,7 +32,11 @@ function dashboardOf<T extends DashboardType>(config: Config, id: string, type: 
 }
 
 export class Views implements ViewService {
-  constructor(private readonly deps: ViewDeps) {}
+  /** `hidden`: the repos that the request's browser switched off. */
+  constructor(
+    private readonly deps: ViewDeps,
+    private readonly hidden: string[],
+  ) {}
 
   /** The config, the cached issues and jobs of its repos, who views them and the sync status. */
   private async context(hidden: string[]): Promise<Context> {
@@ -59,22 +63,22 @@ export class Views implements ViewService {
     };
   }
 
-  async board(id: string, filters: Filters, hidden: string[]) {
-    const { config, snapshot, audience, status } = await this.context(hidden);
+  async board(id: string, filters: Filters) {
+    const { config, snapshot, audience, status } = await this.context(this.hidden);
     const dashboard = dashboardOf(config, id, "board");
     const board = buildBoard(snapshot, dashboard, { ...audience, query: filters });
     return { dashboard, board, status };
   }
 
-  async inbox(id: string, filters: Filters, hidden: string[]) {
-    const { config, snapshot, audience, status } = await this.context(hidden);
+  async inbox(id: string, filters: Filters) {
+    const { config, snapshot, audience, status } = await this.context(this.hidden);
     const dashboard = dashboardOf(config, id, "inbox");
     const inbox = buildInbox(snapshot, dashboard, { ...audience, query: filters });
     return { dashboard, inbox, status };
   }
 
-  async unmatched(query: UnmatchedQuery, hidden: string[]) {
-    const { config, snapshot, audience, status } = await this.context(hidden);
+  async unmatched(query: UnmatchedQuery) {
+    const { config, snapshot, audience, status } = await this.context(this.hidden);
     const { items, offer } = unmatchedItems(snapshot, config.dashboards, { ...audience, query });
     return { items, offer, status };
   }
