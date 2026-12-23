@@ -15,7 +15,8 @@ import { Syncer } from "./mills/sync";
 import { Views } from "./mills/views";
 
 export interface App {
-  services: Services;
+  /** The services of a request whose browser switched the `hidden` repos off. */
+  services(hidden: string[]): Services;
   stop(): void;
 }
 
@@ -36,17 +37,19 @@ export function getApp(): App {
     };
     const syncer = new Syncer({ db, forges, config: config.load });
     const stopTimer = startTimer(syncer);
+    const keeper = new ConfigKeeper(config, syncer);
+    const viewDeps = {
+      config: config.load,
+      store: db,
+      syncer,
+      viewer: () => syncer.viewer().catch(() => null),
+    };
     registry.landschaftApp = {
-      services: {
-        config: new ConfigKeeper(config, syncer),
+      services: (hidden) => ({
+        config: keeper,
         sync: syncer,
-        views: new Views({
-          config: config.load,
-          store: db,
-          syncer,
-          viewer: () => syncer.viewer().catch(() => null),
-        }),
-      },
+        views: new Views(viewDeps, hidden),
+      }),
       stop() {
         stopTimer();
         db.close();
