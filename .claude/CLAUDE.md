@@ -50,7 +50,8 @@ type-checked (`astro check`), not formatted.
   forge by the config's `backend`).
 - `src/lib/gates/timer/node.ts` — the sync timer, a gate `inits` starts with the `Syncer`.
 - `src/lib/inits.ts` — process singleton that reads `LANDSCHAFT_*` env and wires links into
-  mills; `src/middleware.ts` puts its `Services` on `context.locals` (typed in `src/env.d.ts`).
+  mills; `src/middleware.ts` reads the switched-off repos cookie and puts that request's
+  `Services` on `context.locals` (typed in `src/env.d.ts`).
 - `src/pages/api/**` — JSON endpoints over `locals.services`, all wrapped in `route()` from
   `_route.ts` (endpoint helpers; Astro skips `_`-prefixed files when routing). Each endpoint
   passes `route()` the service errors it answers; `_endpoints.test.ts` calls them.

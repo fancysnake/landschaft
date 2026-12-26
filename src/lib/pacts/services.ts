@@ -68,8 +68,8 @@ export interface SyncService {
 }
 
 /**
- * Every view but the nav leaves out the items of the `hidden` repos, the ones the browser
- * switched off.
+ * The views of one request. Every view but the nav leaves out the items of the repos that the
+ * request's browser switched off.
  */
 export interface ViewService {
   nav(): Promise<NavData>;
@@ -77,18 +77,13 @@ export interface ViewService {
   board(
     id: string,
     filters: Filters,
-    hidden: string[],
   ): Promise<{ dashboard: BoardDashboard; board: Board; status: SyncStatus }>;
   /** Throws `NotFoundError` unless `id` names an inbox. */
   inbox(
     id: string,
     filters: Filters,
-    hidden: string[],
   ): Promise<{ dashboard: InboxDashboard; inbox: Inbox; status: SyncStatus }>;
-  unmatched(
-    query: UnmatchedQuery,
-    hidden: string[],
-  ): Promise<{ items: Card[]; offer: Offer; status: SyncStatus }>;
+  unmatched(query: UnmatchedQuery): Promise<{ items: Card[]; offer: Offer; status: SyncStatus }>;
   labels(repos: string[]): LabelDef[];
 }
 

@@ -12,11 +12,15 @@ import { Syncer } from "../../lib/mills/sync";
 import { Views } from "../../lib/mills/views";
 import { type Config, ConfigSchema } from "../../lib/pacts/config";
 import { HIDDEN_REPOS_COOKIE } from "../../lib/pacts/web";
+import { onRequest } from "../../middleware";
 import { GET as board } from "./dashboards/[id]/board";
 import { POST as sync } from "./sync";
 
 let db: Db;
-let services: Services;
+let services: (hidden: string[]) => Services;
+let syncer: Syncer;
+
+vi.mock("../../lib/inits", () => ({ getApp: () => ({ services }) }));
 
 beforeEach(() => {
   db = new Db(":memory:");
@@ -31,24 +35,22 @@ beforeEach(() => {
     },
   };
   const forge = new GithubForge(offline);
-  const syncer = new Syncer({
+  syncer = new Syncer({
     db,
     forges: { github: forge, gitlab: forge },
     config: store.load,
   });
-  services = {
-    config: new ConfigKeeper(store, syncer),
-    sync: syncer,
-    views: new Views({ config: store.load, store: db, syncer, viewer: async () => null }),
-  };
+  const config = new ConfigKeeper(store, syncer);
+  const viewDeps = { config: store.load, store: db, syncer, viewer: async () => null };
+  services = (hidden) => ({ config, sync: syncer, views: new Views(viewDeps, hidden) });
 });
 
 afterEach(async () => {
-  await services.sync.syncAll([]);
+  await syncer.syncAll([]);
   db.close();
 });
 
-/** Calls `endpoint` the way Astro does for `path`, with `body` as JSON when given. */
+/** Calls `endpoint` behind the middleware, the way Astro does for `path`, with `body` as JSON when given. */
 async function call(
   endpoint: APIRoute,
   path: string,
@@ -66,12 +68,12 @@ async function call(
   const jar = { get: (name: string) => (name in cookies ? { value: cookies[name] } : undefined) };
   const context = {
     cookies: jar,
-    locals: { services },
+    locals: {},
     params,
     request,
     url,
   } as unknown as APIContext;
-  const response = await endpoint(context);
+  const response = (await onRequest(context, async () => endpoint(context))) as Response;
   return { status: response.status, body: await response.json() };
 }
 
@@ -80,7 +82,7 @@ describe("POST /api/sync", () => {
     const response = await call(sync, "/api/sync", { body: {} });
     expect(response).toMatchObject({ status: 202, body: { run: 1, status: { runs: 0 } } });
     await vi.waitFor(() =>
-      expect(services.sync.status()).toMatchObject({ runs: 1, lastError: `${REPO}: offline` }),
+      expect(syncer.status()).toMatchObject({ runs: 1, lastError: `${REPO}: offline` }),
     );
   });
 

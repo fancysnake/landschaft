@@ -106,6 +106,8 @@ export interface NavData {
   /** The global repos. */
   repos: string[];
   refreshMinutes: number;
+  /** The repos that the request's browser switched off, as the page was rendered. */
+  hidden: string[];
 }
 
 /** Free-text filters: set from the filter bar, cleared together by "Clear filters". */

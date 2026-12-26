@@ -13,8 +13,6 @@ interface Props {
   path: string;
   /** As rendered on the server; refetched when the config is saved or a sync lands. */
   nav: NavData;
-  /** The repos this browser switched off, from its cookie, as the page was rendered. */
-  hidden: string[];
 }
 
 const link = (inactive = false) =>
@@ -26,9 +24,9 @@ const current = (active: boolean) => (active ? "page" : undefined);
  * The dashboards, the repo chips every board follows, and the sync status with its buttons. A
  * dashboard with no items in the repos switched on is dimmed.
  */
-export default function Nav({ path, nav, hidden: initialHidden }: Props) {
+export default function Nav({ path, nav }: Props) {
   const [{ dashboards, repos, refreshMinutes }, setNav] = useState(nav);
-  const [hidden, saveHidden] = useHidden(initialHidden);
+  const [hidden, saveHidden] = useHidden(nav.hidden);
   const { status, error, syncing, sync, dismissError } = useSyncStatus();
 
   const seq = useRef(0);
