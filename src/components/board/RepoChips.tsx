@@ -146,12 +146,16 @@ interface Props {
  * line is too narrow. The name switches it on or off; hover or keyboard focus opens a shrunk chip
  * and reveals the edges: sync it on the left, show it alone on the right (pressed again, the repos
  * from before come back). A touch screen opens a chip on the first tap and closes it on a tap or
- * a focus move outside it. Ends with a switch that turns them all on, or all off once they are all on.
+ * a focus move outside it. Ends with the count of repos shown out of all, then a switch that turns them
+ * all on, or all off once they are all on.
  */
 export function RepoChips({ repos, shown, status, refreshMinutes, onChange, onSync }: Props) {
   const now = useNow();
   const [beforeOnly, setBeforeOnly] = useState<string[]>([]);
-  const allOn = repos.every((repo) => shown.includes(repo));
+  const onCount = shown.length;
+  const offCount = repos.length - onCount;
+  const counts = `${onCount} shown, ${offCount} hidden`;
+  const allOn = offCount === 0;
   const sorted = repos.toSorted((a, b) => repoShortName(a).localeCompare(repoShortName(b)));
   const isAlone = (repo: string) => shown.length === 1 && shown[0] === repo;
 
@@ -182,6 +186,12 @@ export function RepoChips({ repos, shown, status, refreshMinutes, onChange, onSy
           />
         );
       })}
+      <span title={counts} className="shrink-0 pl-1 text-xs text-neutral-500 tabular-nums">
+        <span aria-hidden>
+          {onCount}/{repos.length}
+        </span>
+        <span className="sr-only">{counts}</span>
+      </span>
       <button
         type="button"
         onClick={() => onChange(allOn ? [] : repos)}
