@@ -31,11 +31,15 @@ const item = (extra: Partial<FilterItem> = {}): FilterItem => ({
   name: null,
   branch: null,
   issueType: null,
+  createdAt: null,
   ...extra,
 });
+const NOW = Date.parse("2026-05-10T00:00:00Z");
+/** An item created `days` before `NOW`. */
+const aged = (days: number) => item({ createdAt: new Date(NOW - days * 86_400_000).toISOString() });
 const labels = (...names: string[]) => item({ labels: names.map((name) => ({ name })) });
-const fits = (filter: string, target: FilterItem, ctx: FilterContext = {}) =>
-  matchesFilter(parseFilter(filter), target, ctx);
+const fits = (filter: string, target: FilterItem, ctx: Partial<FilterContext> = {}) =>
+  matchesFilter(parseFilter(filter), target, { now: NOW, ...ctx });
 
 describe("parseFilter", () => {
   it("reads an empty filter as null", () => {
@@ -116,6 +120,28 @@ describe("parseFilter", () => {
 });
 
 describe("matchesFilter", () => {
+  it("matches the age since creation against a bound in days or weeks", () => {
+    expect(fits("created:<7d", aged(3))).toBe(true);
+    expect(fits("created:<7d", aged(7))).toBe(false);
+    expect(fits("created:>7d", aged(7))).toBe(true);
+    expect(fits("created:>7d", aged(3))).toBe(false);
+    expect(fits("created:<2W", aged(13))).toBe(true);
+    expect(fits("created:<2w", aged(14))).toBe(false);
+    expect(fits("created:<7d|>30d", aged(40))).toBe(true);
+    expect(fits("created:<7d|>30d", aged(10))).toBe(false);
+  });
+
+  it("matches no age on an item without a creation time", () => {
+    expect(fits("created:<7d", item())).toBe(false);
+    expect(fits("created:>7d", item())).toBe(false);
+  });
+
+  it("rejects an age without a bound, a number or a known unit", () => {
+    for (const value of ["7d", "<7", "<7m", "<d", "<=7d", "<1.5d"])
+      expect(filterError(`created:${value}`)).toMatch(/expected an age such as <7d or >2w/);
+    expect(filterError("created:<7d created:>2w")).toBeNull();
+  });
+
   it("matches labels by name, whatever the case", () => {
     expect(fits("label:Bug", labels("bug"))).toBe(true);
     expect(fits("label:a|b", labels("B"))).toBe(true);

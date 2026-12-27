@@ -231,6 +231,8 @@ export interface FilterItem {
   branch: string | null;
   /** An issue's type; null for an untyped issue, a PR or a CI job. */
   issueType: string | null;
+  /** Null for a CI job. */
+  createdAt: string | null;
 }
 
 /** What a filter tests besides the item. */
@@ -239,6 +241,8 @@ export interface FilterContext {
   viewer?: string | null;
   /** No swimlane above, or no column to the right, matched. */
   other?: boolean;
+  /** The time, in ms, that ages count back from. */
+  now: number;
 }
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -285,6 +289,9 @@ const person = {
   ...matching(LOGIN, "a login or @me"),
   suggest: ({ users }: Offer) => [...new Set(["@me", ...users])],
 };
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const AGE = /^([<>])(\d+)([dw])$/i;
 
 const KEYS = {
   label: {
@@ -336,6 +343,18 @@ const KEYS = {
     holds: (value, item, { viewer }) =>
       item.reviewers.some((login) => isLogin(value, login, viewer)),
   },
+  created: {
+    ...matching(AGE, "an age such as <7d or >2w"),
+    suggest: () => ["<7d", "<2w", ">30d"],
+    /** `<7d`: created less than 7 days before `now`; `>7d`: 7 days or more. */
+    holds: (value, item, { now }) => {
+      if (item.createdAt === null) return false;
+      const [, bound, count, unit] = AGE.exec(value)!;
+      const limit = Number(count) * (unit!.toLowerCase() === "w" ? 7 : 1) * DAY_MS;
+      const younger = now - Date.parse(item.createdAt) < limit;
+      return younger === (bound === "<");
+    },
+  },
   user: {
     ...person,
     holds: (value, item, { viewer }) =>
@@ -353,7 +372,7 @@ const isFilterKey = (key: string): key is FilterKey => Object.hasOwn(KEYS, key);
 export function matchesFilter(
   node: FilterNode | null,
   item: FilterItem,
-  ctx: FilterContext = {},
+  ctx: FilterContext,
 ): boolean {
   if (!node) return true;
   switch (node.type) {

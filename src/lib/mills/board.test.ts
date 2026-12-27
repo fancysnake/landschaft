@@ -1199,3 +1199,42 @@ describe("CI jobs", () => {
     expect(unmatched.map(numberOf)).toEqual(["lint"]);
   });
 });
+
+describe("created age", () => {
+  // Created 19, 10 and 2 days before `now`.
+  const now = new Date("2026-01-20T00:00:00Z");
+  const issues = [1, 10, 18].map((number) => makeIssue({ number }));
+  const fresh = "created:<7d";
+
+  it("puts each item in the column of its age, and a CI job in none of them", () => {
+    const columns = [
+      makeColumn({ id: "older", filter: "other" }),
+      makeColumn({ id: "fortnight", filter: "created:<14d -created:<7d" }),
+      makeColumn({ id: "week", filter: fresh }),
+    ];
+    const board = buildBoard(
+      snapshot(issues, [makeJob({ name: "lint" })]),
+      { ...DASHBOARD, columns },
+      { ...EVERYONE, now },
+    );
+    const inColumn = (id: string) => board.cells[cell("rest", id)]?.map(numberOf);
+    expect(inColumn("older")).toEqual(["lint", 1]);
+    expect(inColumn("fortnight")).toEqual([10]);
+    expect(inColumn("week")).toEqual([18]);
+  });
+
+  it("holds in an inbox group, the unmatched filter and a dashboard's scope", () => {
+    const groups = [{ id: "fresh", name: "Fresh", filter: fresh, collapsed: false }];
+    const inbox = buildInbox(snapshot(issues), { ...INBOX, groups }, { ...EVERYONE, now });
+    expect(grouped(inbox)).toEqual({ fresh: [18] });
+    const unmatched = unmatchedItems(snapshot(issues), [], {
+      ...EVERYONE,
+      query: { filter: fresh },
+      now,
+    });
+    expect(unmatched.items.map(numberOf)).toEqual([18]);
+    const old = makeIssue({ number: 2, repo: "acme/old" });
+    const repos = scopedRepos(snapshot([...issues, old]), { filter: fresh }, { ...EVERYONE, now });
+    expect([...repos]).toEqual([REPO]);
+  });
+});
