@@ -38,6 +38,8 @@
   --md-accent-fg-color: #3d7f2e;
   --md-accent-fg-color--transparent: color-mix(in srgb, var(--md-accent-fg-color) 10%, transparent);
 
+  /* Material derives these on :root, where they keep the light values. */
+  --md-typeset-color: var(--md-default-fg-color);
   --md-typeset-a-color: #1f6d43;
   --md-typeset-mark-color: #d7f2a8;
   --md-typeset-table-color: #cfe4d3;
@@ -74,6 +76,8 @@
   --md-accent-bg-color: var(--md-default-bg-color);
   --md-accent-bg-color--light: color-mix(in srgb, var(--md-accent-bg-color) 70%, transparent);
 
+  /* Material derives these on :root, where they keep the light values. */
+  --md-typeset-color: var(--md-default-fg-color);
   --md-typeset-a-color: #8fd36f;
   --md-typeset-mark-color: color-mix(in srgb, var(--md-typeset-a-color) 35%, transparent);
   --md-typeset-table-color: #2a4233;
@@ -101,6 +105,8 @@
   --md-code-hl-name-color: var(--md-code-fg-color);
   --md-code-hl-operator-color: var(--md-default-fg-color--light);
   --md-code-hl-punctuation-color: var(--md-default-fg-color--light);
+  --md-code-hl-generic-color: var(--md-default-fg-color--light);
+  --md-code-hl-variable-color: var(--md-default-fg-color--light);
   --md-code-hl-constant-color: #7a3e8a;
   --md-code-hl-special-color: #8a5a10;
 }
@@ -114,6 +120,8 @@
   --md-code-hl-name-color: var(--md-code-fg-color);
   --md-code-hl-operator-color: var(--md-default-fg-color--light);
   --md-code-hl-punctuation-color: var(--md-default-fg-color--light);
+  --md-code-hl-generic-color: var(--md-default-fg-color--light);
+  --md-code-hl-variable-color: var(--md-default-fg-color--light);
   --md-code-hl-constant-color: #d3a3e0;
   --md-code-hl-special-color: #e0b46a;
 }
