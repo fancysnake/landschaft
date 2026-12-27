@@ -93,8 +93,9 @@
 /*
  * Material derives these from the default foreground on :root, where they keep
  * the light values. Redeclared here, they follow each scheme. The list covers
- * only the features the site turns on: admonitions and Mermaid diagrams are
- * off, so their colours are not set.
+ * only the features the site turns on: admonitions are off, so their colours
+ * are not set. Mermaid is off too, and would need no entry anyway: Material
+ * declares its colours on :root > *, which is the body, where the scheme applies.
  */
 
 [data-md-color-scheme="forest"],
