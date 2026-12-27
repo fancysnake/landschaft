@@ -90,6 +90,23 @@
   --md-shadow-z3: 0 0.2rem 0.5rem #0006, 0 0 0.05rem #00000059;
 }
 
+/*
+ * Material derives these from the default foreground on :root, where they keep
+ * the light values. Redeclared here, they follow each scheme. The list covers
+ * only the features the site turns on: admonitions and Mermaid diagrams are
+ * off, so their colours are not set.
+ */
+
+[data-md-color-scheme="forest"],
+[data-md-color-scheme="forest-night"] {
+  --md-typeset-color: var(--md-default-fg-color);
+  --md-code-hl-name-color: var(--md-code-fg-color);
+  --md-code-hl-operator-color: var(--md-default-fg-color--light);
+  --md-code-hl-punctuation-color: var(--md-default-fg-color--light);
+  --md-code-hl-generic-color: var(--md-default-fg-color--light);
+  --md-code-hl-variable-color: var(--md-default-fg-color--light);
+}
+
 /* Syntax: Material's defaults do not know this palette. */
 
 [data-md-color-scheme="forest"] {
@@ -98,9 +115,6 @@
   --md-code-hl-string-color: #5c6b12;
   --md-code-hl-number-color: #8a5a10;
   --md-code-hl-comment-color: #53705c;
-  --md-code-hl-name-color: var(--md-code-fg-color);
-  --md-code-hl-operator-color: var(--md-default-fg-color--light);
-  --md-code-hl-punctuation-color: var(--md-default-fg-color--light);
   --md-code-hl-constant-color: #7a3e8a;
   --md-code-hl-special-color: #8a5a10;
 }
@@ -111,9 +125,6 @@
   --md-code-hl-string-color: #cdd97a;
   --md-code-hl-number-color: #e0b46a;
   --md-code-hl-comment-color: #7f9a86;
-  --md-code-hl-name-color: var(--md-code-fg-color);
-  --md-code-hl-operator-color: var(--md-default-fg-color--light);
-  --md-code-hl-punctuation-color: var(--md-default-fg-color--light);
   --md-code-hl-constant-color: #d3a3e0;
   --md-code-hl-special-color: #e0b46a;
 }
