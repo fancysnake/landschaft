@@ -45,7 +45,12 @@ export class Views implements ViewService {
     return {
       config,
       snapshot: store.snapshot(config.repos),
-      audience: { users: config.users, viewer: await viewer(), hidden: this.hidden },
+      audience: {
+        users: config.users,
+        viewer: await viewer(),
+        hidden: this.hidden,
+        now: new Date(),
+      },
       status: syncer.status(),
     };
   }

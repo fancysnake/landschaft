@@ -1206,21 +1206,21 @@ describe("created age", () => {
   const issues = [1, 10, 18].map((number) => makeIssue({ number }));
   const fresh = "created:<7d";
 
-  it("puts each item in the column of its age, and a CI job in none of them", () => {
+  it("puts each item in the column of its age, a CI job by when it failed", () => {
     const columns = [
       makeColumn({ id: "older", filter: "other" }),
       makeColumn({ id: "fortnight", filter: "created:<14d -created:<7d" }),
       makeColumn({ id: "week", filter: fresh }),
     ];
     const board = buildBoard(
-      snapshot(issues, [makeJob({ name: "lint" })]),
+      snapshot(issues, [makeJob({ name: "lint", failedAt: "2026-01-18T00:00:00Z" })]),
       { ...DASHBOARD, columns },
       { ...EVERYONE, now },
     );
     const inColumn = (id: string) => board.cells[cell("rest", id)]?.map(numberOf);
-    expect(inColumn("older")).toEqual(["lint", 1]);
+    expect(inColumn("older")).toEqual([1]);
     expect(inColumn("fortnight")).toEqual([10]);
-    expect(inColumn("week")).toEqual([18]);
+    expect(inColumn("week")).toEqual([18, "lint"]);
   });
 
   it("holds in an inbox group, the unmatched filter and a dashboard's scope", () => {

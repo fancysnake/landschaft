@@ -9,9 +9,10 @@ The format is based on [Keep a Changelog], and this project adheres to
 
 ### Added
 
-- Filter term `created:` matches issues and PRs by age: `created:<7d` for those created less than
-  7 days ago, `created:>2w` for those created 2 weeks ago or earlier. It works in every filter:
-  dashboards, swimlanes, columns, inbox groups and the Unmatched tab.
+- Filter term `created:` matches issues, PRs and failed CI jobs (by when they failed) by age:
+  `created:<7d` for those created less than 7 days ago, `created:>2w` for those created 2 weeks
+  ago or earlier. It works in every filter: dashboards, swimlanes, columns, inbox groups and the
+  Unmatched tab.
 
 ### Changed
 

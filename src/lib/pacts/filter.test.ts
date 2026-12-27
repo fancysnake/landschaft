@@ -31,7 +31,7 @@ const item = (extra: Partial<FilterItem> = {}): FilterItem => ({
   name: null,
   branch: null,
   issueType: null,
-  createdAt: null,
+  createdAt: "2026-05-01T00:00:00Z",
   ...extra,
 });
 const NOW = Date.parse("2026-05-10T00:00:00Z");
@@ -39,7 +39,7 @@ const NOW = Date.parse("2026-05-10T00:00:00Z");
 const aged = (days: number) => item({ createdAt: new Date(NOW - days * 86_400_000).toISOString() });
 const labels = (...names: string[]) => item({ labels: names.map((name) => ({ name })) });
 const fits = (filter: string, target: FilterItem, ctx: Partial<FilterContext> = {}) =>
-  matchesFilter(parseFilter(filter), target, { now: NOW, ...ctx });
+  matchesFilter(parseFilter(filter), target, { viewer: null, now: NOW, ...ctx });
 
 describe("parseFilter", () => {
   it("reads an empty filter as null", () => {
@@ -129,11 +129,6 @@ describe("matchesFilter", () => {
     expect(fits("created:<2w", aged(14))).toBe(false);
     expect(fits("created:<7d|>30d", aged(40))).toBe(true);
     expect(fits("created:<7d|>30d", aged(10))).toBe(false);
-  });
-
-  it("matches no age on an item without a creation time", () => {
-    expect(fits("created:<7d", item())).toBe(false);
-    expect(fits("created:>7d", item())).toBe(false);
   });
 
   it("rejects an age without a bound, a number or a known unit", () => {

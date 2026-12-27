@@ -9,13 +9,13 @@ import {
 } from "../pacts/config";
 import {
   askedLabels,
-  type FilterContext,
   type FilterItem,
   type FilterNode,
   labelKey,
   matchesFilter,
   type Offer,
   parseFilter,
+  type ViewContext,
 } from "../pacts/filter";
 import {
   type CiJob,
@@ -139,7 +139,7 @@ const jobItem = (job: CiJob, byKey: Map<string, Issue>): JobItem => ({
   name: job.name,
   branch: job.branch,
   issueType: null,
-  createdAt: null,
+  createdAt: job.failedAt,
 });
 
 /** `job`, whose item is `state`, as a card showing `labels`. */
@@ -201,13 +201,13 @@ const usersNode = (users: string[]): FilterNode | null =>
       }
     : null;
 
-/** Who `@me` is and the time ages count back from, for every filter of one view. */
-type Viewing = Omit<FilterContext, "other">;
+/** What every filter of the view for `audience` tests besides the item. */
+const viewOf = ({ viewer, now }: Audience): ViewContext => ({ viewer, now: now.getTime() });
 
 /** Holds for items one of the global `users` (empty for everyone) is in that pass `scope`. */
 function inScope(
   users: string[],
-  ctx: Viewing,
+  ctx: ViewContext,
   scope: FilterNode | null,
 ): (item: FilterItem) => boolean {
   const base = usersNode(users);
@@ -233,7 +233,7 @@ function scopedItems(
   issues: Issue[],
   jobs: CiJob[],
   users: string[],
-  ctx: Viewing,
+  ctx: ViewContext,
   scope: FilterNode | null = null,
   cutoff = Number.POSITIVE_INFINITY,
 ): Entry[] {
@@ -277,7 +277,7 @@ const compileGrid = (dashboard: BoardDashboard) => ({
 function placeOnGrid<L extends Group, C extends Group>(
   axes: { swimlanes: L[]; columns: C[] },
   item: FilterItem,
-  ctx: Viewing,
+  ctx: ViewContext,
 ): { lanes: L[]; columns: C[] } | null {
   const hit = (node: FilterNode, other: boolean) => matchesFilter(node, item, { ...ctx, other });
   const lanes = placeIn(axes.swimlanes, hit, OTHER_LOOKS_AT.swimlanes);
@@ -286,12 +286,16 @@ function placeOnGrid<L extends Group, C extends Group>(
 }
 
 /** The first inbox group `item` matches; `other` holds in each, as no earlier one took it. */
-function firstGroup<G extends Group>(groups: G[], item: FilterItem, ctx: Viewing): G | undefined {
+function firstGroup<G extends Group>(
+  groups: G[],
+  item: FilterItem,
+  ctx: ViewContext,
+): G | undefined {
   return groups.find((group) => matchesFilter(group.node, item, { ...ctx, other: true }));
 }
 
 /** Whether the dashboard shows `item` in a cell or group, blocked-hiding aside. */
-function placer(dashboard: Dashboard, ctx: Viewing): (item: FilterItem) => boolean {
+function placer(dashboard: Dashboard, ctx: ViewContext): (item: FilterItem) => boolean {
   const passes = inScope([], ctx, parseFilter(dashboard.filter));
   if (dashboard.type === "inbox") {
     const groups = compile(dashboard.groups);
@@ -397,17 +401,17 @@ const toCard = (item: Item, labels: LabelRef[], reviewing: boolean): Card => ({
 export function scopedRepos(
   { issues, jobs }: Snapshot,
   dashboard: Pick<Dashboard, "filter">,
-  { users, viewer, now = new Date() }: Audience & { now?: Date },
+  audience: Audience,
 ): Set<string> {
   const scope = parseFilter(dashboard.filter);
-  const ctx = { viewer, now: now.getTime() };
-  return new Set(scopedItems(issues, jobs, users, ctx, scope).map(({ item }) => item.repo));
+  return new Set(
+    scopedItems(issues, jobs, audience.users, viewOf(audience), scope).map(({ item }) => item.repo),
+  );
 }
 
 /** The inputs of the unmatched view. */
 interface UnmatchedOptions extends Audience {
   query?: UnmatchedQuery;
-  now?: Date;
 }
 
 /**
@@ -419,10 +423,11 @@ interface UnmatchedOptions extends Audience {
 export function unmatchedItems(
   { issues, jobs }: Snapshot,
   dashboards: Dashboard[],
-  { users, viewer, hidden, query = {}, now = new Date() }: UnmatchedOptions,
+  options: UnmatchedOptions,
 ): { items: Card[]; offer: Offer } {
+  const { users, hidden, query = {} } = options;
   const filter = parseFilter(query.filter ?? "");
-  const ctx = { viewer, now: now.getTime() };
+  const ctx = viewOf(options);
   const placers = dashboards.map((dashboard) => placer(dashboard, ctx));
   const placed = (item: FilterItem) => placers.some((places) => places(item));
   const missed = ({ item }: Entry) => !hidden.includes(item.repo) && !placed(item);
@@ -458,7 +463,6 @@ function* visibleCards(
 /** The inputs of a board or inbox; `now` dates the window of recently closed items and the ages. */
 interface ViewOptions extends Audience {
   query?: Filters;
-  now?: Date;
 }
 
 /**
@@ -468,12 +472,13 @@ interface ViewOptions extends Audience {
 export function buildBoard(
   { issues, jobs }: Snapshot,
   dashboard: BoardDashboard,
-  { query = {}, users, viewer, hidden, now = new Date() }: ViewOptions,
+  options: ViewOptions,
 ): Board {
   const axes = compileGrid(dashboard);
   const { scope } = axes;
+  const { query = {}, users, hidden, now } = options;
   const cutoff = closedSince(dashboard.closedDays, now);
-  const ctx = { viewer, now: now.getTime() };
+  const ctx = viewOf(options);
   const scoped = scopedItems(issues, jobs, users, ctx, scope, cutoff);
   const shown = labelShown([
     scope,
@@ -575,12 +580,13 @@ function keepFirstInRow(board: Board, lanes: { id: string }[], column: string) {
 export function buildInbox(
   { issues, jobs }: Snapshot,
   dashboard: InboxDashboard,
-  { query = {}, users, viewer, hidden, now = new Date() }: ViewOptions,
+  options: ViewOptions,
 ): Inbox {
   const scope = parseFilter(dashboard.filter);
   const groups = compile(dashboard.groups);
+  const { query = {}, users, hidden, now } = options;
   const cutoff = closedSince(dashboard.closedDays, now);
-  const ctx = { viewer, now: now.getTime() };
+  const ctx = viewOf(options);
   const scoped = scopedItems(issues, jobs, users, ctx, scope, cutoff);
   const shown = labelShown([scope, ...groups.map((group) => group.node)]);
   const facets = facetsOf(
