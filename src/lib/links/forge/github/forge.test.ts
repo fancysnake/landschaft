@@ -9,6 +9,14 @@ const bodies = (count: number) =>
     data: { rateLimit: { remaining: 4000 }, repository: {} },
   }));
 
+/** A response body with an empty page of PRs that ends at the cursor `c1`. */
+const pullsPage = (hasNextPage: boolean) => ({
+  data: {
+    rateLimit: { remaining: 4000 },
+    repository: { pullRequests: { pageInfo: { hasNextPage, endCursor: "c1" }, nodes: [] } },
+  },
+});
+
 /** The flag of every page the forge yields. */
 const flags = async (pages: AsyncIterable<{ hasNextPage: boolean }>) => {
   const seen: boolean[] = [];
@@ -41,6 +49,21 @@ describe("GithubForge", () => {
     expect(requests.map(({ variables }) => variables["branch0"])).toEqual(["b1", "b21"]);
     expect(requests[0]?.variables).toHaveProperty("branch19", "b20");
     expect(requests[0]?.variables).not.toHaveProperty("branch20");
+  });
+
+  it("asks for each page of PRs with the options and the cursor of the page before", async () => {
+    const { gh, requests } = fakeGithub(pullsPage(true), pullsPage(false));
+
+    const pages = new GithubForge(gh).pulls("acme/app", { since: null, states: "open" });
+    await expect(Array.fromAsync(pages)).resolves.toEqual([
+      { issues: [], hasNextPage: true, rateRemaining: 4000 },
+      { issues: [], hasNextPage: false, rateRemaining: 4000 },
+    ]);
+
+    expect(requests.map(({ variables }) => variables)).toEqual([
+      { owner: "acme", name: "app", states: ["OPEN"], after: null },
+      { owner: "acme", name: "app", states: ["OPEN"], after: "c1" },
+    ]);
   });
 
   it("asks nothing for no PRs and no branches", async () => {

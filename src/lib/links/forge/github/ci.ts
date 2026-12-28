@@ -1,6 +1,6 @@
 import type { CiBranch, CiBranchesPage, CiJobsPage } from "../../../pacts/forge";
 import type { CiJob } from "../../../pacts/issues";
-import type { PageInfo } from "../page";
+import type { Cursored, PageInfo } from "../page";
 
 import { ciJobKey } from "../../../pacts/issues";
 import {
@@ -45,7 +45,7 @@ export async function fetchCiBranchesPage(
   gh: GithubClient,
   repo: string,
   after: string | null,
-): Promise<CiBranchesPage> {
+): Promise<Cursored<CiBranchesPage>> {
   const data = await gh.gql<CiBranchesData>(CI_BRANCHES_QUERY, { ...splitRepo(repo), after });
   if (!data.repository) throw new GithubError(`repository ${repo} not found or not accessible`);
   const { pageInfo, nodes } = data.repository.refs;

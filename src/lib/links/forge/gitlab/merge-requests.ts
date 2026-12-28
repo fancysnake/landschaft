@@ -1,6 +1,6 @@
-import type { IssuesPage, PageOptions, PullStatusPage } from "../../../pacts/forge";
+import type { IssuesPage, PullStatusPage } from "../../../pacts/forge";
 import type { FetchedIssue, LabelDef, PullStatus } from "../../../pacts/issues";
-import type { PageInfo } from "../page";
+import type { Cursored, CursorOptions, PageInfo } from "../page";
 
 import { PULL_STATUS_NAMES, type PullStatusLabel } from "../../../pacts/status";
 import { type GitlabClient, GitlabError } from "./client";
@@ -95,14 +95,14 @@ export function found<T>(repo: string, project: T | null): T {
 }
 
 /**
- * Same contract as the forge's `pullsPage`. GitLab has no state for closed and merged together,
+ * Same contract as the forge's `pulls`, a page per call. GitLab has no state for closed and merged together,
  * so a `closed` page asks for every state and drops the open ones.
  */
 export async function fetchMergeRequestsPage(
   gitlab: GitlabClient,
   repo: string,
-  options: PageOptions,
-): Promise<IssuesPage> {
+  options: CursorOptions,
+): Promise<Cursored<IssuesPage>> {
   const { data, rateRemaining } = await gitlab.gql<{
     project: { mergeRequests: { pageInfo: PageInfo; nodes: MergeRequestNode[] } } | null;
   }>(MERGE_REQUESTS_QUERY, {

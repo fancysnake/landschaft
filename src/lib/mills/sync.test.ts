@@ -2,14 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
   CiBranch,
-  CiBranchesPage,
   CiJobsPage,
   Forge,
   IssuesByNumberPage,
   IssuesPage,
-  PageOptions,
   PullStatusPage,
-  RelationsPage,
 } from "../pacts/forge";
 import type { CiJob, FetchedIssue, PullStatus, Relations } from "../pacts/issues";
 
@@ -21,7 +18,7 @@ import { IDLE_PAUSE_MS } from "../specs";
 import { closedPlan, closedSince, nextDue, staleRepos, type SyncDeps, Syncer } from "./sync";
 
 interface ForgeData {
-  /** Pages of issues, of PRs and of CI branches; a page's cursor is the index of the next one. */
+  /** Pages of issues, of PRs and of CI branches. */
   issues?: FetchedIssue[][];
   pulls?: FetchedIssue[][];
   /** The issues a query by number finds. */
@@ -53,26 +50,21 @@ function fakeForge({
   failed = [],
   broken = new Set(),
 }: ForgeData = {}) {
-  const paged = <T>(pages: T[][], after: string | null) => {
-    const index = after ? Number(after) : 0;
-    const hasNextPage = index + 1 < pages.length;
-    return {
-      items: pages[index] ?? [],
-      hasNextPage,
-      endCursor: hasNextPage ? String(index + 1) : null,
-      rateRemaining: remaining,
-    };
-  };
-  const toIssuesPage = (pages: FetchedIssue[][], after: string | null): IssuesPage => {
-    const { items, ...page } = paged(pages, after);
-    return { issues: items, ...page };
-  };
+  /** `pages` as the forge serves them: one page at least, each made of its items by `wrap`. */
+  async function* paged<T, P>(pages: T[][], wrap: (items: T[]) => P) {
+    const served = pages.length > 0 ? pages : [[]];
+    for (const [index, items] of served.entries()) {
+      yield { ...wrap(items), hasNextPage: index + 1 < served.length, rateRemaining: remaining };
+    }
+  }
+  const issuesPages = (pages: FetchedIssue[][]): AsyncGenerator<IssuesPage> =>
+    paged(pages, (items) => ({ issues: items }));
   return {
-    issuesPage: vi.fn(async (repo: string, options: PageOptions) => {
+    issues: vi.fn<Forge["issues"]>(async function* (repo) {
       if (broken.has(repo)) throw new Error("boom");
-      return toIssuesPage(issues, options.after);
+      yield* issuesPages(issues);
     }),
-    pullsPage: vi.fn(async (_: string, options: PageOptions) => toIssuesPage(pulls, options.after)),
+    pulls: vi.fn<Forge["pulls"]>(() => issuesPages(pulls)),
     issuesByNumber: vi.fn(async function* (
       repo: string,
       numbers: number[],
@@ -84,10 +76,7 @@ function fakeForge({
         rateRemaining: remaining,
       };
     }),
-    relationsPage: vi.fn(async (_: string, after: string | null): Promise<RelationsPage> => {
-      const { items, ...page } = paged(relations, after);
-      return { relations: items, ...page };
-    }),
+    relations: vi.fn<Forge["relations"]>(() => paged(relations, (items) => ({ relations: items }))),
     pullStatuses: vi.fn(async function* (
       _: string,
       numbers: number[],
@@ -102,10 +91,7 @@ function fakeForge({
         rateRemaining: remaining,
       };
     }),
-    ciBranchesPage: vi.fn(async (_: string, after: string | null): Promise<CiBranchesPage> => {
-      const { items, ...page } = paged(branches, after);
-      return { branches: items, ...page };
-    }),
+    ciBranches: vi.fn<Forge["ciBranches"]>(() => paged(branches, (items) => ({ branches: items }))),
     ciJobs: vi.fn(async function* (_: string, asked: CiBranch[]): AsyncGenerator<CiJobsPage> {
       const names = new Set(asked.map(({ name }) => name));
       if (names.size === 0) return;
@@ -136,9 +122,13 @@ const ciBranches = (count: number): CiBranch[] =>
 const EMPTY_PAGE: IssuesPage = {
   issues: [],
   hasNextPage: false,
-  endCursor: null,
   rateRemaining: 5000,
 };
+
+/** `pages` as a forge method returns them, each awaited when the sync asks for it. */
+async function* pagesOf<P>(...pages: (P | Promise<P>)[]): AsyncGenerator<P> {
+  yield* pages;
+}
 
 const now = new Date("2026-05-01T12:00:00Z");
 
@@ -177,10 +167,7 @@ describe("Syncer", () => {
     const result = await syncer.syncRepo(REPO);
 
     expect(result).toEqual({ repo: REPO, full: true, upserted: 3, closed: 1 });
-    expect(forge.issuesPage.mock.calls).toEqual([
-      [REPO, { since: null, states: "open", after: null }],
-      [REPO, { since: null, states: "open", after: "1" }],
-    ]);
+    expect(forge.issues.mock.calls).toEqual([[REPO, { since: null, states: "open" }]]);
     expect(cachedIssue(db, REPO, 99)?.state).toBe("CLOSED");
     expect(db.listLabels([REPO]).map((l) => l.name)).toEqual(["bug"]);
     expect(db.getSyncState(REPO)).toMatchObject({
@@ -201,15 +188,12 @@ describe("Syncer", () => {
 
     await syncer.syncRepo(REPO);
 
-    const closed = { since: "2026-04-24T12:00:00.000Z", states: "closed", after: null };
-    expect(forge.issuesPage.mock.calls).toEqual([
-      [REPO, { since: null, states: "open", after: null }],
+    const closed = { since: "2026-04-24T12:00:00.000Z", states: "closed" };
+    expect(forge.issues.mock.calls).toEqual([
+      [REPO, { since: null, states: "open" }],
       [REPO, closed],
     ]);
-    expect(forge.pullsPage.mock.calls.map(([, options]) => options.states)).toEqual([
-      "open",
-      "closed",
-    ]);
+    expect(forge.pulls.mock.calls.map(([, options]) => options.states)).toEqual(["open", "closed"]);
   });
 
   it("fetches the issues above an open PR's issue that the cache lacks", async () => {
@@ -291,11 +275,11 @@ describe("Syncer", () => {
 
     await syncerWith(db, forge, { config: closedWindow(7) }).syncRepo(REPO);
 
-    expect(forge.issuesPage.mock.calls.map(([, page]) => page)).toEqual([
-      { since: null, states: "open", after: null },
-      { since: "2026-04-29T10:58:00.000Z", states: "closed", after: null },
+    expect(forge.issues.mock.calls.map(([, page]) => page)).toEqual([
+      { since: null, states: "open" },
+      { since: "2026-04-29T10:58:00.000Z", states: "closed" },
     ]);
-    expect(forge.pullsPage.mock.calls[1]?.[1]).toMatchObject({
+    expect(forge.pulls.mock.calls[1]?.[1]).toMatchObject({
       since: "2026-04-29T10:58:00.000Z",
       states: "closed",
     });
@@ -313,9 +297,9 @@ describe("Syncer", () => {
     const result = await syncerWith(db, forge, { config: closedWindow(30) }).syncRepo(REPO);
 
     expect(result.full).toBe(false);
-    expect(forge.issuesPage.mock.calls.map(([, page]) => page)).toEqual([
-      { since: "2026-05-01T10:58:00.000Z", states: "all", after: null },
-      { since: "2026-04-01T12:00:00.000Z", states: "closed", after: null },
+    expect(forge.issues.mock.calls.map(([, page]) => page)).toEqual([
+      { since: "2026-05-01T10:58:00.000Z", states: "all" },
+      { since: "2026-04-01T12:00:00.000Z", states: "closed" },
     ]);
     expect(db.getSyncState(REPO)?.filledClosedDays).toBe(30);
   });
@@ -332,7 +316,7 @@ describe("Syncer", () => {
     const result = await syncer.syncRepo(REPO);
 
     expect(result).toEqual({ repo: REPO, full: false, upserted: 1, closed: 0 });
-    expect(forge.issuesPage.mock.calls[0]?.[1]).toMatchObject({
+    expect(forge.issues.mock.calls[0]?.[1]).toMatchObject({
       since: "2026-05-01T10:58:00.000Z",
       states: "all",
     });
@@ -350,8 +334,8 @@ describe("Syncer", () => {
     const syncer = syncerWith(db, forge);
 
     expect(await syncer.syncRepo(REPO)).toMatchObject({ upserted: 1 });
-    expect(forge.pullsPage.mock.calls).toEqual([
-      [REPO, { since: "2026-05-01T10:58:00.000Z", states: "all", after: null }],
+    expect(forge.pulls.mock.calls).toEqual([
+      [REPO, { since: "2026-05-01T10:58:00.000Z", states: "all" }],
     ]);
     expect(cachedIssue(db, REPO, 20)).toMatchObject({
       kind: "pr",
@@ -412,7 +396,7 @@ describe("Syncer", () => {
   it("reads no relations on a full sync, whose pages carry them", async () => {
     const forge = fakeForge({ issues: [issues(1)] });
     await syncerWith(db, forge).syncRepo(REPO);
-    expect(forge.relationsPage).not.toHaveBeenCalled();
+    expect(forge.relations).not.toHaveBeenCalled();
   });
 
   /** Cached open PRs and a recent sync, so the next one is incremental and keeps them open. */
@@ -448,13 +432,10 @@ describe("Syncer", () => {
 
   it("keeps the last known rate limit through pages that report none", async () => {
     const forge = fakeForge();
-    forge.pullsPage.mockResolvedValue({ ...EMPTY_PAGE, rateRemaining: null });
-    forge.ciBranchesPage.mockResolvedValue({
-      branches: [],
-      hasNextPage: false,
-      endCursor: null,
-      rateRemaining: null,
-    });
+    forge.pulls.mockImplementation(() => pagesOf({ ...EMPTY_PAGE, rateRemaining: null }));
+    forge.ciBranches.mockImplementation(() =>
+      pagesOf({ branches: [], hasNextPage: false, rateRemaining: null }),
+    );
     const syncer = syncerWith(db, forge);
     await syncer.syncRepo(REPO);
     expect(syncer.status().rateRemaining).toBe(5000);
@@ -493,21 +474,10 @@ describe("Syncer", () => {
     expect(db.listCiJobs([REPO])).toEqual([job]);
   });
 
-  it("pages through the CI branches by cursor and reads the jobs of them all", async () => {
+  it("reads the jobs of the CI branches on every page", async () => {
     const [first, second, third] = ciBranches(3);
     const forge = fakeForge({ branches: [[first], [second], [third]] });
-    const serve = forge.ciBranchesPage.getMockImplementation()!;
-    forge.ciBranchesPage.mockImplementation(async (repo, after) => {
-      // A cursor the sync does not pass on would page forever instead of failing the test.
-      if (forge.ciBranchesPage.mock.calls.length > 3) throw new Error("a fourth branch page");
-      return serve(repo, after);
-    });
     await syncerWith(db, forge).syncRepo(REPO);
-    expect(forge.ciBranchesPage.mock.calls).toEqual([
-      [REPO, null],
-      [REPO, "1"],
-      [REPO, "2"],
-    ]);
     expect(forge.ciJobs.mock.calls).toEqual([[REPO, [first, second, third]]]);
   });
 
@@ -523,10 +493,9 @@ describe("Syncer", () => {
   });
 
   it("aborts between CI branch pages when the rate limit is nearly gone", async () => {
-    const forge = fakeForge({ remaining: 50, branches: [[], ciBranches(1)] });
+    // No branch is watched, so only the page that follows makes the sync abort.
+    const forge = fakeForge({ remaining: 50, branches: [[], []] });
     await expect(syncerWith(db, forge).syncRepo(REPO)).rejects.toThrow(/rate limit/);
-    expect(forge.ciBranchesPage).toHaveBeenCalledTimes(1);
-    expect(forge.ciJobs).not.toHaveBeenCalled();
   });
 
   it("aborts before the CI job queries when the rate limit is nearly gone", async () => {
@@ -583,7 +552,7 @@ describe("Syncer", () => {
     });
     const forge = fakeForge();
     await syncerWith(db, forge).syncRepo(REPO);
-    expect(forge.issuesPage.mock.calls[0]?.[1]).toMatchObject({ since: null, states: "open" });
+    expect(forge.issues.mock.calls[0]?.[1]).toMatchObject({ since: null, states: "open" });
   });
 
   it("keeps a repo's error in its sync state alone, clears the in-flight flag and bumps the version", async () => {
@@ -611,7 +580,7 @@ describe("Syncer", () => {
   it("refuses to overlap a running sync of the same repo", async () => {
     const gate = Promise.withResolvers<IssuesPage>();
     const forge = fakeForge();
-    forge.issuesPage.mockReturnValueOnce(gate.promise);
+    forge.issues.mockReturnValueOnce(pagesOf(gate.promise));
     const syncer = syncerWith(db, forge);
     const running = syncer.syncRepo(REPO);
     await expect(syncer.syncRepo(REPO)).rejects.toBeInstanceOf(SyncBusyError);
@@ -632,7 +601,7 @@ describe("Syncer", () => {
   it("adds a sync-all's repos to the running one, keeping their full flag", async () => {
     const gate = Promise.withResolvers<IssuesPage>();
     const forge = fakeForge();
-    forge.issuesPage.mockReturnValueOnce(gate.promise);
+    forge.issues.mockReturnValueOnce(pagesOf(gate.promise));
     db.setSyncState("acme/other", {
       lastSyncAt: "2026-05-01T11:00:00.000Z",
       lastFullSyncAt: "2026-05-01T11:00:00.000Z",
@@ -650,7 +619,7 @@ describe("Syncer", () => {
     expect(syncer.start({ repos: [], full: false, stale: false })).toBe(2);
     await syncer.syncAll([]);
     expect(
-      forge.issuesPage.mock.calls
+      forge.issues.mock.calls
         .filter(([repo]) => repo === "acme/other")
         .map(([, options]) => options.since),
     ).toContain(null);
@@ -659,7 +628,7 @@ describe("Syncer", () => {
   it("syncs a repo once when a request names it while the run syncs it", async () => {
     const gate = Promise.withResolvers<IssuesPage>();
     const forge = fakeForge();
-    forge.issuesPage.mockReturnValueOnce(gate.promise);
+    forge.issues.mockReturnValueOnce(pagesOf(gate.promise));
     const syncer = syncerWith(db, forge);
     const run = syncer.syncAll([REPO]);
     await vi.waitFor(() => expect(syncer.status().inFlight).toContain(REPO));
@@ -673,7 +642,7 @@ describe("Syncer", () => {
   it("syncs a repo again in full when a full request names it during an incremental sync", async () => {
     const gate = Promise.withResolvers<IssuesPage>();
     const forge = fakeForge();
-    forge.issuesPage.mockReturnValueOnce(gate.promise);
+    forge.issues.mockReturnValueOnce(pagesOf(gate.promise));
     db.setSyncState(REPO, {
       lastSyncAt: "2026-05-01T11:00:00.000Z",
       lastFullSyncAt: "2026-05-01T11:00:00.000Z",
@@ -685,7 +654,7 @@ describe("Syncer", () => {
     syncer.start({ repos: [REPO], full: true, stale: false });
     gate.resolve(EMPTY_PAGE);
     await run;
-    expect(forge.issuesPage.mock.calls.map(([, options]) => options.since)).toEqual([
+    expect(forge.issues.mock.calls.map(([, options]) => options.since)).toEqual([
       "2026-05-01T10:58:00.000Z",
       null,
     ]);
@@ -694,7 +663,7 @@ describe("Syncer", () => {
   it("syncs a repo once when a full request names it during its first, full sync", async () => {
     const gate = Promise.withResolvers<IssuesPage>();
     const forge = fakeForge();
-    forge.issuesPage.mockReturnValueOnce(gate.promise);
+    forge.issues.mockReturnValueOnce(pagesOf(gate.promise));
     const syncer = syncerWith(db, forge);
     const run = syncer.syncAll([REPO]);
     await vi.waitFor(() => expect(syncer.status().inFlight).toContain(REPO));
@@ -722,6 +691,65 @@ describe("Syncer", () => {
     expect(cachedIssue(db, REPO, 2)).toBeNull();
   });
 
+  it("aborts between PR pages when the rate limit is nearly gone", async () => {
+    const pulls = [1, 2].map((number) => [makeIssue({ number, kind: "pr" })]);
+    const syncer = syncerWith(db, fakeForge({ pulls, remaining: 50 }));
+    await expect(syncer.syncRepo(REPO)).rejects.toThrow(/rate limit/);
+    expect(cachedIssue(db, REPO, 1)).not.toBeNull();
+    expect(cachedIssue(db, REPO, 2)).toBeNull();
+  });
+
+  it("aborts between pages of closed items when the rate limit is nearly gone", async () => {
+    const forge = fakeForge();
+    forge.issues.mockImplementation((_, { states }) =>
+      states === "closed"
+        ? pagesOf(
+            { issues: issues(1), hasNextPage: true, rateRemaining: 50 },
+            { ...EMPTY_PAGE, issues: issues(2) },
+          )
+        : pagesOf(EMPTY_PAGE),
+    );
+    const syncer = syncerWith(db, forge, { config: closedWindow(7) });
+    await expect(syncer.syncRepo(REPO)).rejects.toThrow(/rate limit/);
+    expect(cachedIssue(db, REPO, 1)).not.toBeNull();
+    expect(cachedIssue(db, REPO, 2)).toBeNull();
+  });
+
+  it("aborts between relations pages when the rate limit is nearly gone", async () => {
+    db.setSyncState(REPO, {
+      lastSyncAt: "2026-05-01T11:00:00.000Z",
+      lastFullSyncAt: "2026-05-01T11:00:00.000Z",
+    });
+    db.upsertIssues(issues(1, 2));
+    const parent = { repo: "acme/lib", number: 9, state: "OPEN" as const };
+    const relations = [1, 2].map((number) => [
+      {
+        number,
+        parent,
+        subIssues: { total: 0, completed: 0, percent: 0 },
+        blockedBy: [],
+        blockedByTotal: 0,
+      },
+    ]);
+    const syncer = syncerWith(db, fakeForge({ relations, remaining: 50 }));
+    await expect(syncer.syncRepo(REPO)).rejects.toThrow(/rate limit/);
+    expect(cachedIssue(db, REPO, 1)?.parent).toEqual(parent);
+    expect(cachedIssue(db, REPO, 2)?.parent).toBeNull();
+  });
+
+  it("aborts between pages of issues by number when the rate limit is nearly gone", async () => {
+    const forge = fakeForge({ pulls: [[makeIssue({ number: 11, ...closes(REPO, 5) })]] });
+    forge.issuesByNumber.mockImplementationOnce(() =>
+      pagesOf(
+        { issues: issues(5), hasNextPage: true, rateRemaining: 50 },
+        { issues: issues(6), hasNextPage: false, rateRemaining: 50 },
+      ),
+    );
+    await expect(syncerWith(db, forge).syncRepo(REPO)).rejects.toThrow(/rate limit/);
+    expect(cachedIssue(db, REPO, 5)).not.toBeNull();
+    expect(cachedIssue(db, REPO, 6)).toBeNull();
+  });
+
   it("fetches the viewer once and exposes it in the status", async () => {
     const forge = fakeForge();
     const syncer = syncerWith(db, forge);
@@ -744,7 +772,7 @@ describe("Syncer", () => {
       const github = fakeForge();
       const gitlab = fakeForge();
       gitlab.viewer.mockResolvedValue("lab-me");
-      gitlab.pullsPage.mockResolvedValue({ ...EMPTY_PAGE, rateRemaining: null });
+      gitlab.pulls.mockImplementation(() => pagesOf({ ...EMPTY_PAGE, rateRemaining: null }));
       const syncer = syncerWith(db, github, { forges: { github, gitlab }, config: switchable });
       await syncer.viewer();
       await syncer.syncRepo(REPO);
@@ -758,10 +786,10 @@ describe("Syncer", () => {
       const github = fakeForge();
       const gitlab = fakeForge();
       const syncer = syncerWith(db, github, { forges: { github, gitlab }, config: switchable });
-      github.issuesPage.mockImplementationOnce(async () => {
+      github.issues.mockImplementationOnce(async function* () {
         backend = "gitlab";
         await syncer.viewer();
-        return page;
+        yield page;
       });
       return { github, gitlab, syncer };
     };
@@ -776,7 +804,6 @@ describe("Syncer", () => {
       const { syncer } = switchingMidSync({
         ...EMPTY_PAGE,
         hasNextPage: true,
-        endCursor: "c1",
         rateRemaining: 1,
       });
       await expect(syncer.syncRepo(REPO)).rejects.toThrow("rate limit nearly exhausted");
@@ -786,9 +813,9 @@ describe("Syncer", () => {
     it("finishes a running sync on the forge it started with", async () => {
       const { github, gitlab, syncer } = switchingMidSync(EMPTY_PAGE);
       await syncer.syncRepo(REPO);
-      expect(github.pullsPage).toHaveBeenCalled();
+      expect(github.pulls).toHaveBeenCalled();
       expect(github.repoLabels).toHaveBeenCalled();
-      expect(gitlab.pullsPage).not.toHaveBeenCalled();
+      expect(gitlab.pulls).not.toHaveBeenCalled();
       expect(gitlab.repoLabels).not.toHaveBeenCalled();
     });
 
@@ -807,7 +834,7 @@ describe("Syncer", () => {
       const result = await syncer.syncRepo(REPO);
 
       expect(result).toMatchObject({ full: true, closed: 0 });
-      expect(gitlab.pullsPage.mock.calls[0]?.[1]).toMatchObject({ since: null, states: "open" });
+      expect(gitlab.pulls.mock.calls[0]?.[1]).toMatchObject({ since: null, states: "open" });
       expect(db.listIssues([REPO]).map(({ number }) => number)).toEqual([7]);
       expect(db.getSyncState(REPO)?.backend).toBe("gitlab");
     });
@@ -815,15 +842,13 @@ describe("Syncer", () => {
     it("drops what an unfinished sync cached once the backend switches back", async () => {
       const github = fakeForge({ issues: [issues(1)] });
       const gitlab = fakeForge();
-      gitlab.pullsPage
-        .mockResolvedValueOnce({
-          ...EMPTY_PAGE,
-          issues: [makeIssue({ number: 7, kind: "pr" })],
-          hasNextPage: true,
-          endCursor: "1",
-        })
-        // Never settles, as when the process stops partway through a sync.
-        .mockReturnValueOnce(Promise.withResolvers<IssuesPage>().promise);
+      gitlab.pulls.mockReturnValueOnce(
+        pagesOf(
+          { ...EMPTY_PAGE, issues: [makeIssue({ number: 7, kind: "pr" })], hasNextPage: true },
+          // Never settles, as when the process stops partway through a sync.
+          Promise.withResolvers<IssuesPage>().promise,
+        ),
+      );
       const deps = { forges: { github, gitlab }, config: switchable };
       await syncerWith(db, github, deps).syncRepo(REPO);
       backend = "gitlab";
@@ -855,7 +880,9 @@ describe("Syncer", () => {
       const github = fakeForge({ issues: [issues(1)] });
       const syncer = syncerWith(db, github, { config: switchable });
       await syncer.syncRepo(REPO);
-      github.issuesPage.mockRejectedValueOnce(new Error("boom"));
+      github.issues.mockImplementationOnce(() => {
+        throw new Error("boom");
+      });
 
       await expect(syncer.syncRepo(REPO)).rejects.toThrow("boom");
 
@@ -1028,7 +1055,7 @@ describe("Syncer.syncDue", () => {
     });
     const forge = fakeForge();
     const syncer = syncerWith(db, forge);
-    forge.issuesPage.mockImplementationOnce(async () => {
+    forge.issues.mockImplementationOnce(() => {
       void syncer.syncAll([REPO], { full: true });
       throw new Error("boom");
     });
@@ -1043,14 +1070,14 @@ describe("Syncer.syncDue", () => {
     const db = new Db(":memory:");
     const forge = fakeForge();
     const syncer = syncerWith(db, forge);
-    forge.issuesPage.mockImplementationOnce(async () => {
+    forge.issues.mockImplementationOnce(() => {
       void syncer.syncAll([REPO]);
       throw new Error("boom");
     });
 
     await syncer.syncAll([REPO]);
 
-    expect(forge.issuesPage).toHaveBeenCalledTimes(1);
+    expect(forge.issues).toHaveBeenCalledTimes(1);
     expect(syncer.status()).toMatchObject({ runs: 1, lastError: `${REPO}: boom` });
     db.close();
   });
@@ -1201,7 +1228,7 @@ describe("Syncer.start", () => {
     const db = new Db(":memory:");
     const gate = Promise.withResolvers<IssuesPage>();
     const forge = fakeForge();
-    forge.issuesPage.mockReturnValueOnce(gate.promise);
+    forge.issues.mockReturnValueOnce(pagesOf(gate.promise));
     const syncer = syncerWith(db, forge);
     const running = syncer.syncRepo(REPO);
 

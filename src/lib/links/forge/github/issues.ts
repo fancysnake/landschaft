@@ -1,7 +1,6 @@
 import type {
   IssuesByNumberPage,
   IssuesPage,
-  PageOptions,
   PullStatusPage,
   RelationsPage,
 } from "../../../pacts/forge";
@@ -12,7 +11,7 @@ import type {
   PullStatus,
   Relations,
 } from "../../../pacts/issues";
-import type { PageInfo } from "../page";
+import type { Cursored, CursorOptions, PageInfo } from "../page";
 
 import { PULL_STATUS_NAMES, type PullStatusLabel } from "../../../pacts/status";
 import {
@@ -253,8 +252,8 @@ const PULL_STATES = { open: ["OPEN"], closed: ["CLOSED", "MERGED"], all: null } 
 export async function fetchIssuesPage(
   gh: GithubClient,
   repo: string,
-  options: PageOptions,
-): Promise<IssuesPage> {
+  options: CursorOptions,
+): Promise<Cursored<IssuesPage>> {
   const data = await gh.gql<IssuesPageData>(ISSUES_PAGE_QUERY, {
     ...splitRepo(repo),
     since: options.since,
@@ -276,7 +275,7 @@ export async function fetchRelationsPage(
   gh: GithubClient,
   repo: string,
   after: string | null,
-): Promise<RelationsPage> {
+): Promise<Cursored<RelationsPage>> {
   const data = await gh.gql<RelationsPageData>(RELATIONS_PAGE_QUERY, { ...splitRepo(repo), after });
   if (!data.repository) throw new GithubError(`repository ${repo} not found or not accessible`);
   const { issues } = data.repository;
@@ -323,8 +322,8 @@ export async function fetchIssuesByNumber(
 export async function fetchPullsPage(
   gh: GithubClient,
   repo: string,
-  options: PageOptions,
-): Promise<IssuesPage> {
+  options: CursorOptions,
+): Promise<Cursored<IssuesPage>> {
   const data = await gh.gql<PullsPageData>(PULLS_PAGE_QUERY, {
     ...splitRepo(repo),
     states: PULL_STATES[options.states],

@@ -3,7 +3,6 @@ import type { CiJob, FetchedIssue, LabelDef, PullStatus, Relations } from "./iss
 export interface IssuesPage {
   issues: FetchedIssue[];
   hasNextPage: boolean;
-  endCursor: string | null;
   /** Requests the forge still allows; null when it does not say. */
   rateRemaining: number | null;
 }
@@ -21,13 +20,11 @@ export type PageStates = "open" | "closed" | "all";
 export interface PageOptions {
   since: string | null;
   states: PageStates;
-  after: string | null;
 }
 
 export interface RelationsPage {
   relations: Relations[];
   hasNextPage: boolean;
-  endCursor: string | null;
   rateRemaining: number | null;
 }
 
@@ -46,7 +43,6 @@ export interface CiBranch {
 export interface CiBranchesPage {
   branches: CiBranch[];
   hasNextPage: boolean;
-  endCursor: string | null;
   rateRemaining: number | null;
 }
 
@@ -58,18 +54,21 @@ export interface CiJobsPage {
   rateRemaining: number | null;
 }
 
-/** The code host the sync reads issues, PRs, labels and CI jobs from. */
+/**
+ * The code host the sync reads issues, PRs, labels and CI jobs from. A paged read fetches a page
+ * when the caller asks for the next one, so a caller that stops early costs no further request.
+ */
 export interface Forge {
-  issuesPage(repo: string, options: PageOptions): Promise<IssuesPage>;
-  /** Same contract as `issuesPage`; with `since`, paging ends at the first older PR. */
-  pullsPage(repo: string, options: PageOptions): Promise<IssuesPage>;
+  issues(repo: string, options: PageOptions): AsyncIterable<IssuesPage>;
+  /** Same contract as `issues`; with `since`, paging ends at the first older PR. */
+  pulls(repo: string, options: PageOptions): AsyncIterable<IssuesPage>;
   /** The issues with these numbers, paged like `pullStatuses`; one the forge lacks is left out. */
   issuesByNumber(repo: string, numbers: number[]): AsyncIterable<IssuesByNumberPage>;
-  /** The relations of every open issue, a page per call. */
-  relationsPage(repo: string, after: string | null): Promise<RelationsPage>;
+  /** The relations of every open issue. */
+  relations(repo: string): AsyncIterable<RelationsPage>;
   /** Statuses of the PRs, in as many pages as the forge splits them into; none for no PRs. */
   pullStatuses(repo: string, numbers: number[]): AsyncIterable<PullStatusPage>;
-  ciBranchesPage(repo: string, after: string | null): Promise<CiBranchesPage>;
+  ciBranches(repo: string): AsyncIterable<CiBranchesPage>;
   /** Failed jobs on the branches, paged like `pullStatuses`. */
   ciJobs(repo: string, branches: CiBranch[]): AsyncIterable<CiJobsPage>;
   /** Login of the account the token belongs to. */
