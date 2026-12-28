@@ -130,6 +130,12 @@ async function* pagesOf<P>(...pages: (P | Promise<P>)[]): AsyncGenerator<P> {
   yield* pages;
 }
 
+/** One page, then a failure: a sync that asks for the page after it breaks the test. */
+async function* pageThenFail<P>(page: P): AsyncGenerator<P> {
+  yield page;
+  throw new Error("asked for a page after the last one the sync may read");
+}
+
 const now = new Date("2026-05-01T12:00:00Z");
 
 /** A Syncer over `forge` whose clock stands at `now`, configured with `REPO` alone. */
@@ -696,8 +702,15 @@ describe("Syncer", () => {
   });
 
   it("aborts between PR pages when the rate limit is nearly gone", async () => {
-    const pulls = [1, 2].map((number) => [makeIssue({ number, kind: "pr" })]);
-    const syncer = syncerWith(db, fakeForge({ pulls, remaining: 50 }));
+    const forge = fakeForge();
+    forge.pulls.mockImplementationOnce(() =>
+      pageThenFail({
+        issues: [makeIssue({ number: 1, kind: "pr" })],
+        hasNextPage: true,
+        rateRemaining: 50,
+      }),
+    );
+    const syncer = syncerWith(db, forge);
     await expect(syncer.syncRepo(REPO)).rejects.toThrow(/rate limit/);
     expect(cachedIssue(db, REPO, 1)).not.toBeNull();
     expect(cachedIssue(db, REPO, 2)).toBeNull();
@@ -707,10 +720,7 @@ describe("Syncer", () => {
     const forge = fakeForge();
     forge.issues.mockImplementation((_, { states }) =>
       states === "closed"
-        ? pagesOf(
-            { issues: issues(1), hasNextPage: true, rateRemaining: 50 },
-            { ...EMPTY_PAGE, issues: issues(2) },
-          )
+        ? pageThenFail({ issues: issues(1), hasNextPage: true, rateRemaining: 50 })
         : pagesOf(EMPTY_PAGE),
     );
     const syncer = syncerWith(db, forge, { config: closedWindow(7) });
@@ -726,16 +736,23 @@ describe("Syncer", () => {
     });
     db.upsertIssues(issues(1, 2));
     const parent = { repo: "acme/lib", number: 9, state: "OPEN" as const };
-    const relations = [1, 2].map((number) => [
-      {
-        number,
-        parent,
-        subIssues: { total: 0, completed: 0, percent: 0 },
-        blockedBy: [],
-        blockedByTotal: 0,
-      },
-    ]);
-    const syncer = syncerWith(db, fakeForge({ relations, remaining: 50 }));
+    const forge = fakeForge();
+    forge.relations.mockImplementationOnce(() =>
+      pageThenFail({
+        relations: [
+          {
+            number: 1,
+            parent,
+            subIssues: { total: 0, completed: 0, percent: 0 },
+            blockedBy: [],
+            blockedByTotal: 0,
+          },
+        ],
+        hasNextPage: true,
+        rateRemaining: 50,
+      }),
+    );
+    const syncer = syncerWith(db, forge);
     await expect(syncer.syncRepo(REPO)).rejects.toThrow(/rate limit/);
     expect(cachedIssue(db, REPO, 1)?.parent).toEqual(parent);
     expect(cachedIssue(db, REPO, 2)?.parent).toBeNull();
@@ -744,10 +761,7 @@ describe("Syncer", () => {
   it("aborts between pages of issues by number when the rate limit is nearly gone", async () => {
     const forge = fakeForge({ pulls: [[makeIssue({ number: 11, ...closes(REPO, 5) })]] });
     forge.issuesByNumber.mockImplementationOnce(() =>
-      pagesOf(
-        { issues: issues(5), hasNextPage: true, rateRemaining: 50 },
-        { issues: issues(6), hasNextPage: false, rateRemaining: 50 },
-      ),
+      pageThenFail({ issues: issues(5), hasNextPage: true, rateRemaining: 50 }),
     );
     await expect(syncerWith(db, forge).syncRepo(REPO)).rejects.toThrow(/rate limit/);
     expect(cachedIssue(db, REPO, 5)).not.toBeNull();
