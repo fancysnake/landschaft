@@ -3,13 +3,14 @@ import type { Assignee, CiJob, IssueKind, IssueState, LabelRef, Progress } from 
 import type { PullStatusLabel } from "./status";
 
 /**
- * Who a view is for: the global `users` (empty for everyone), the login `@me` stands for and the
- * repos they switched off.
+ * Who a view is for and when: the global `users` (empty for everyone), the login `@me` stands
+ * for, the repos they switched off and the time the view is judged at, read once per request.
  */
 export interface Audience {
   users: string[];
   viewer: string | null;
   hidden: string[];
+  now: Date;
 }
 
 export type Card = IssueItemCard | CiJobCard;
