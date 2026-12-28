@@ -1,5 +1,3 @@
-import type { PageOptions } from "../../pacts/forge";
-
 /** Where a GraphQL connection's page ends. */
 export interface PageInfo {
   hasNextPage: boolean;
@@ -8,9 +6,6 @@ export interface PageInfo {
 
 /** A page with the cursor its next page starts after. */
 export type Cursored<P> = P & Pick<PageInfo, "endCursor">;
-
-/** Page options with the cursor the page starts after. */
-export type CursorOptions = PageOptions & { after: string | null };
 
 /** Every page of a cursor-paged query, each fetched when the caller asks for it. */
 export async function* paged<P extends PageInfo>(

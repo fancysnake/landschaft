@@ -90,11 +90,15 @@ describe("toPull", () => {
 describe("fetchMergeRequestsPage", () => {
   it("asks for the open ones updated since, and reports the rate limit left", async () => {
     const { gitlab, requests } = fakeGitlab(page([node()], true));
-    const result = await fetchMergeRequestsPage(gitlab, REPO, {
-      since: "2026-01-02T00:00:00Z",
-      states: "open",
-      after: "c1",
-    });
+    const result = await fetchMergeRequestsPage(
+      gitlab,
+      REPO,
+      {
+        since: "2026-01-02T00:00:00Z",
+        states: "open",
+      },
+      "c1",
+    );
     expect(requests[0]).toMatchObject({
       url: "https://git.example.com/api/graphql",
       variables: { path: REPO, state: "opened", updatedAfter: "2026-01-02T00:00:00Z", after: "c1" },
@@ -110,11 +114,15 @@ describe("fetchMergeRequestsPage", () => {
       node({ iid: "14", state: "closed" }),
     ];
     const { gitlab, requests } = fakeGitlab(page(nodes));
-    const result = await fetchMergeRequestsPage(gitlab, REPO, {
-      since: null,
-      states: "closed",
-      after: null,
-    });
+    const result = await fetchMergeRequestsPage(
+      gitlab,
+      REPO,
+      {
+        since: null,
+        states: "closed",
+      },
+      null,
+    );
     expect(requests[0]?.variables).toMatchObject({ state: "all" });
     expect(result.issues.map((issue) => issue.number)).toEqual([13, 14]);
   });
@@ -122,7 +130,7 @@ describe("fetchMergeRequestsPage", () => {
   it("names a project the token cannot read", async () => {
     const { gitlab } = fakeGitlab({ data: { project: null } });
     await expect(
-      fetchMergeRequestsPage(gitlab, REPO, { since: null, states: "all", after: null }),
+      fetchMergeRequestsPage(gitlab, REPO, { since: null, states: "all" }, null),
     ).rejects.toThrow("project group/sub/project not found or not accessible");
   });
 });

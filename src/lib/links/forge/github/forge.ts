@@ -26,11 +26,11 @@ export class GithubForge implements Forge {
   constructor(private readonly gh: GithubClient) {}
 
   issues(repo: string, options: PageOptions) {
-    return paged((after) => fetchIssuesPage(this.gh, repo, { ...options, after }));
+    return paged((after) => fetchIssuesPage(this.gh, repo, options, after));
   }
 
   pulls(repo: string, options: PageOptions) {
-    return paged((after) => fetchPullsPage(this.gh, repo, { ...options, after }));
+    return paged((after) => fetchPullsPage(this.gh, repo, options, after));
   }
 
   issuesByNumber(repo: string, numbers: number[]) {

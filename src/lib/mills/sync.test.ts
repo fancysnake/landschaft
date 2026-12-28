@@ -494,7 +494,11 @@ describe("Syncer", () => {
 
   it("aborts between CI branch pages when the rate limit is nearly gone", async () => {
     // No branch is watched, so only the page that follows makes the sync abort.
-    const forge = fakeForge({ remaining: 50, branches: [[], []] });
+    const forge = fakeForge();
+    forge.ciBranches.mockImplementationOnce(async function* () {
+      yield { branches: [], hasNextPage: true, rateRemaining: 50 };
+      throw new Error("a second branch page");
+    });
     await expect(syncerWith(db, forge).syncRepo(REPO)).rejects.toThrow(/rate limit/);
   });
 

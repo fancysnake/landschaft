@@ -410,11 +410,10 @@ export class Syncer implements SyncService {
     seen: Set<number>,
   ): Promise<number> {
     let upserted = 0;
-    for await (const page of pages) {
+    for await (const page of this.paced(forge, pages)) {
       this.db.upsertIssues(page.issues);
       upserted += page.issues.length;
       for (const issue of page.issues) seen.add(issue.number);
-      this.spend(forge, page.rateRemaining, page.hasNextPage);
     }
     return upserted;
   }
@@ -440,10 +439,9 @@ export class Syncer implements SyncService {
       for (const [target, refs] of Map.groupBy(lacking, (ref) => ref.repo)) {
         const numbers = refs.map((ref) => ref.number);
         this.claim(target, backend);
-        for await (const page of forge.issuesByNumber(target, numbers)) {
+        for await (const page of this.paced(forge, forge.issuesByNumber(target, numbers))) {
           this.db.upsertIssues(page.issues);
           upserted += page.issues.length;
-          this.spend(forge, page.rateRemaining, page.hasNextPage);
         }
       }
     }
@@ -456,17 +454,16 @@ export class Syncer implements SyncService {
    * about 3 for full issue pages.
    */
   private async refreshRelations(forge: Forge, repo: string): Promise<void> {
-    for await (const page of forge.relations(repo)) {
+    for await (const page of this.paced(forge, forge.relations(repo))) {
       this.db.setRelations(repo, page.relations);
-      this.spend(forge, page.rateRemaining, page.hasNextPage);
     }
   }
 
   /** Stores the statuses of every open PR in the cache. */
   private async refreshPullStatuses(forge: Forge, repo: string): Promise<void> {
-    for await (const page of forge.pullStatuses(repo, this.db.openPullNumbers(repo))) {
+    const pages = forge.pullStatuses(repo, this.db.openPullNumbers(repo));
+    for await (const page of this.paced(forge, pages)) {
       this.db.setPullStatuses(repo, page.statuses);
-      this.spend(forge, page.rateRemaining, page.hasNextPage);
     }
   }
 
@@ -477,31 +474,39 @@ export class Syncer implements SyncService {
    */
   private async refreshCiJobs(forge: Forge, repo: string): Promise<void> {
     const watched: CiBranch[] = [];
-    for await (const page of forge.ciBranches(repo)) {
+    // The job queries follow the last page when a branch is watched.
+    const jobQueriesFollow = () => watched.length > 0;
+    for await (const page of this.paced(forge, forge.ciBranches(repo), jobQueriesFollow)) {
       watched.push(...page.branches);
-      // The job queries follow the last page when a branch is watched.
-      this.spend(forge, page.rateRemaining, page.hasNextPage || watched.length > 0);
     }
     const jobs: CiJob[] = [];
     const failed = new Set<string>();
-    for await (const page of forge.ciJobs(repo, watched)) {
+    for await (const page of this.paced(forge, forge.ciJobs(repo, watched))) {
       jobs.push(...page.jobs);
       for (const name of page.failed) failed.add(name);
-      this.spend(forge, page.rateRemaining, page.hasNextPage);
     }
     jobs.push(...this.db.listCiJobs([repo]).filter((job) => failed.has(job.branch)));
     this.db.setCiJobs(repo, jobs);
   }
 
   /**
-   * Records the rate limit `forge` reports under that forge; aborts the sync when it runs low and
-   * `more` requests follow.
+   * Yields each page of `pages`; once the caller has stored it, records the rate limit `forge`
+   * reports under that forge and aborts the sync when it runs low and more requests follow:
+   * another page, or what `requestsFollow` says after the last one.
    */
-  private spend(forge: Forge, rateRemaining: number | null, more: boolean): void {
-    if (rateRemaining === null) return;
-    this.rates.set(forge, rateRemaining);
-    if (more && rateRemaining < RATE_FLOOR) {
-      throw new Error(`rate limit nearly exhausted (${rateRemaining} left), sync aborted`);
+  private async *paced<P extends { hasNextPage: boolean; rateRemaining: number | null }>(
+    forge: Forge,
+    pages: AsyncIterable<P>,
+    requestsFollow: () => boolean = () => false,
+  ): AsyncGenerator<P> {
+    for await (const page of pages) {
+      yield page;
+      const { rateRemaining } = page;
+      if (rateRemaining === null) continue;
+      this.rates.set(forge, rateRemaining);
+      if ((page.hasNextPage || requestsFollow()) && rateRemaining < RATE_FLOOR) {
+        throw new Error(`rate limit nearly exhausted (${rateRemaining} left), sync aborted`);
+      }
     }
   }
 }

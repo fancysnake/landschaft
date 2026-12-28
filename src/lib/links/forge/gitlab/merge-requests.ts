@@ -1,6 +1,6 @@
-import type { IssuesPage, PullStatusPage } from "../../../pacts/forge";
+import type { IssuesPage, PageOptions, PullStatusPage } from "../../../pacts/forge";
 import type { FetchedIssue, LabelDef, PullStatus } from "../../../pacts/issues";
-import type { Cursored, CursorOptions, PageInfo } from "../page";
+import type { Cursored, PageInfo } from "../page";
 
 import { PULL_STATUS_NAMES, type PullStatusLabel } from "../../../pacts/status";
 import { type GitlabClient, GitlabError } from "./client";
@@ -95,13 +95,14 @@ export function found<T>(repo: string, project: T | null): T {
 }
 
 /**
- * Same contract as the forge's `pulls`, a page per call. GitLab has no state for closed and merged together,
- * so a `closed` page asks for every state and drops the open ones.
+ * Fetches the one page of merge requests that starts after the cursor `after`. GitLab has no state
+ * for closed and merged together, so a `closed` page asks for every state and drops the open ones.
  */
 export async function fetchMergeRequestsPage(
   gitlab: GitlabClient,
   repo: string,
-  options: CursorOptions,
+  options: PageOptions,
+  after: string | null,
 ): Promise<Cursored<IssuesPage>> {
   const { data, rateRemaining } = await gitlab.gql<{
     project: { mergeRequests: { pageInfo: PageInfo; nodes: MergeRequestNode[] } } | null;
@@ -109,7 +110,7 @@ export async function fetchMergeRequestsPage(
     path: repo,
     state: options.states === "open" ? "opened" : "all",
     updatedAfter: options.since,
-    after: options.after,
+    after,
   });
   const { pageInfo, nodes } = found(repo, data.project).mergeRequests;
   const wanted = options.states === "closed" ? nodes.filter((node) => isClosed(node.state)) : nodes;

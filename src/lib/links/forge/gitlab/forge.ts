@@ -27,7 +27,7 @@ export class GitlabForge implements Forge {
   async *issues(): AsyncGenerator<IssuesPage> {}
 
   pulls(repo: string, options: PageOptions) {
-    return paged((after) => fetchMergeRequestsPage(this.gitlab, repo, { ...options, after }));
+    return paged((after) => fetchMergeRequestsPage(this.gitlab, repo, options, after));
   }
 
   async *issuesByNumber(): AsyncGenerator<IssuesByNumberPage> {}
