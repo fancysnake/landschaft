@@ -89,6 +89,11 @@ export function snapshot(issues: Issue[], jobs: CiJob[] = []): Snapshot {
 
 /**
  * No global users, no known viewer and no repo switched off: every item is in scope and `@me`
- * matches nothing.
+ * matches nothing. Its time is fixed, so a test that cares about it sets `now`.
  */
-export const EVERYONE: Audience = { users: [], viewer: null, hidden: [] };
+export const EVERYONE: Audience = {
+  users: [],
+  viewer: null,
+  hidden: [],
+  now: new Date("2026-03-01T00:00:00Z"),
+};

@@ -15,6 +15,7 @@ import {
   matchesFilter,
   type Offer,
   parseFilter,
+  type ViewContext,
 } from "../pacts/filter";
 import {
   type CiJob,
@@ -138,6 +139,7 @@ const jobItem = (job: CiJob, byKey: Map<string, Issue>): JobItem => ({
   name: job.name,
   branch: job.branch,
   issueType: null,
+  createdAt: job.failedAt,
 });
 
 /** `job`, whose item is `state`, as a card showing `labels`. */
@@ -199,14 +201,17 @@ const usersNode = (users: string[]): FilterNode | null =>
       }
     : null;
 
+/** What every filter of the view for `audience` tests besides the item. */
+const viewOf = ({ viewer, now }: Audience): ViewContext => ({ viewer, now: now.getTime() });
+
 /** Holds for items one of the global `users` (empty for everyone) is in that pass `scope`. */
 function inScope(
   users: string[],
-  viewer: string | null,
+  ctx: ViewContext,
   scope: FilterNode | null,
 ): (item: FilterItem) => boolean {
   const base = usersNode(users);
-  return (item) => matchesFilter(base, item, { viewer }) && matchesFilter(scope, item, { viewer });
+  return (item) => matchesFilter(base, item, ctx) && matchesFilter(scope, item, ctx);
 }
 
 /**
@@ -228,21 +233,21 @@ function scopedItems(
   issues: Issue[],
   jobs: CiJob[],
   users: string[],
-  viewer: string | null,
+  ctx: ViewContext,
   scope: FilterNode | null = null,
   cutoff = Number.POSITIVE_INFINITY,
 ): Entry[] {
   const byKey = new Map(issues.map((issue) => [keyOf(issue), issue]));
   // From all of `issues`, not just the open ones.
   const itemOf = itemsOf(issues, byKey);
-  const passes = inScope(users, viewer, scope);
+  const passes = inScope(users, ctx, scope);
   const issueEntries = issues.map((issue): Entry => {
     const item = itemOf(issue);
     return {
       item,
       closedAt: issue.closedAt,
       text: `${item.number} ${item.title}`,
-      card: (labels) => toCard(item, labels, matchesFilter(REVIEWING, item, { viewer })),
+      card: (labels) => toCard(item, labels, matchesFilter(REVIEWING, item, ctx)),
     };
   });
   const jobEntries = jobs.map((job): Entry => {
@@ -272,9 +277,9 @@ const compileGrid = (dashboard: BoardDashboard) => ({
 function placeOnGrid<L extends Group, C extends Group>(
   axes: { swimlanes: L[]; columns: C[] },
   item: FilterItem,
-  viewer: string | null,
+  ctx: ViewContext,
 ): { lanes: L[]; columns: C[] } | null {
-  const hit = (node: FilterNode, other: boolean) => matchesFilter(node, item, { viewer, other });
+  const hit = (node: FilterNode, other: boolean) => matchesFilter(node, item, { ...ctx, other });
   const lanes = placeIn(axes.swimlanes, hit, OTHER_LOOKS_AT.swimlanes);
   const columns = placeIn(axes.columns, hit, OTHER_LOOKS_AT.columns);
   return lanes.length > 0 && columns.length > 0 ? { lanes, columns } : null;
@@ -284,20 +289,20 @@ function placeOnGrid<L extends Group, C extends Group>(
 function firstGroup<G extends Group>(
   groups: G[],
   item: FilterItem,
-  viewer: string | null,
+  ctx: ViewContext,
 ): G | undefined {
-  return groups.find((group) => matchesFilter(group.node, item, { viewer, other: true }));
+  return groups.find((group) => matchesFilter(group.node, item, { ...ctx, other: true }));
 }
 
 /** Whether the dashboard shows `item` in a cell or group, blocked-hiding aside. */
-function placer(dashboard: Dashboard, viewer: string | null): (item: FilterItem) => boolean {
-  const passes = inScope([], viewer, parseFilter(dashboard.filter));
+function placer(dashboard: Dashboard, ctx: ViewContext): (item: FilterItem) => boolean {
+  const passes = inScope([], ctx, parseFilter(dashboard.filter));
   if (dashboard.type === "inbox") {
     const groups = compile(dashboard.groups);
-    return (item) => passes(item) && firstGroup(groups, item, viewer) !== undefined;
+    return (item) => passes(item) && firstGroup(groups, item, ctx) !== undefined;
   }
   const grid = compileGrid(dashboard);
-  return (item) => passes(item) && placeOnGrid(grid, item, viewer) !== null;
+  return (item) => passes(item) && placeOnGrid(grid, item, ctx) !== null;
 }
 
 const lowerCase = (name: string) => name.toLowerCase();
@@ -396,10 +401,12 @@ const toCard = (item: Item, labels: LabelRef[], reviewing: boolean): Card => ({
 export function scopedRepos(
   { issues, jobs }: Snapshot,
   dashboard: Pick<Dashboard, "filter">,
-  { users, viewer }: Audience,
+  audience: Audience,
 ): Set<string> {
   const scope = parseFilter(dashboard.filter);
-  return new Set(scopedItems(issues, jobs, users, viewer, scope).map(({ item }) => item.repo));
+  return new Set(
+    scopedItems(issues, jobs, audience.users, viewOf(audience), scope).map(({ item }) => item.repo),
+  );
 }
 
 /** The inputs of the unmatched view. */
@@ -416,15 +423,17 @@ interface UnmatchedOptions extends Audience {
 export function unmatchedItems(
   { issues, jobs }: Snapshot,
   dashboards: Dashboard[],
-  { users, viewer, hidden, query = {} }: UnmatchedOptions,
+  options: UnmatchedOptions,
 ): { items: Card[]; offer: Offer } {
+  const { users, hidden, query = {} } = options;
   const filter = parseFilter(query.filter ?? "");
-  const placers = dashboards.map((dashboard) => placer(dashboard, viewer));
+  const ctx = viewOf(options);
+  const placers = dashboards.map((dashboard) => placer(dashboard, ctx));
   const placed = (item: FilterItem) => placers.some((places) => places(item));
   const missed = ({ item }: Entry) => !hidden.includes(item.repo) && !placed(item);
   // Hidden repos are dropped last: their items still count for `has:pr` and blockers.
   const unmatched = (scope: FilterNode | null) =>
-    scopedItems(issues, jobs, users, viewer, scope).filter(missed);
+    scopedItems(issues, jobs, users, ctx, scope).filter(missed);
   const shown = unmatched(filter);
   const all = filter ? unmatched(null) : shown;
   const sort = { by: "updated", dir: "desc" } as const;
@@ -451,10 +460,9 @@ function* visibleCards(
     if (wanted(item, text)) yield [item, card(item.labels.filter(shown))];
 }
 
-/** The inputs of a board or inbox; `now` dates the window of recently closed items. */
+/** The inputs of a board or inbox; `now` dates the window of recently closed items and the ages. */
 interface ViewOptions extends Audience {
   query?: Filters;
-  now?: Date;
 }
 
 /**
@@ -464,12 +472,14 @@ interface ViewOptions extends Audience {
 export function buildBoard(
   { issues, jobs }: Snapshot,
   dashboard: BoardDashboard,
-  { query = {}, users, viewer, hidden, now = new Date() }: ViewOptions,
+  options: ViewOptions,
 ): Board {
   const axes = compileGrid(dashboard);
   const { scope } = axes;
+  const { query = {}, users, hidden, now } = options;
   const cutoff = closedSince(dashboard.closedDays, now);
-  const scoped = scopedItems(issues, jobs, users, viewer, scope, cutoff);
+  const ctx = viewOf(options);
+  const scoped = scopedItems(issues, jobs, users, ctx, scope, cutoff);
   const shown = labelShown([
     scope,
     ...[...axes.swimlanes, ...axes.columns].map((group) => group.node),
@@ -507,7 +517,7 @@ export function buildBoard(
 
   /** Puts `card` in every cell `item` lands in, and counts it once if it shows in any. */
   const put = (item: FilterItem, card: Card) => {
-    const placed = placeOnGrid(axes, item, viewer);
+    const placed = placeOnGrid(axes, item, ctx);
     if (!placed) return;
     const { lanes, columns } = placed;
     let shownInAny = false;
@@ -570,12 +580,14 @@ function keepFirstInRow(board: Board, lanes: { id: string }[], column: string) {
 export function buildInbox(
   { issues, jobs }: Snapshot,
   dashboard: InboxDashboard,
-  { query = {}, users, viewer, hidden, now = new Date() }: ViewOptions,
+  options: ViewOptions,
 ): Inbox {
   const scope = parseFilter(dashboard.filter);
   const groups = compile(dashboard.groups);
+  const { query = {}, users, hidden, now } = options;
   const cutoff = closedSince(dashboard.closedDays, now);
-  const scoped = scopedItems(issues, jobs, users, viewer, scope, cutoff);
+  const ctx = viewOf(options);
+  const scoped = scopedItems(issues, jobs, users, ctx, scope, cutoff);
   const shown = labelShown([scope, ...groups.map((group) => group.node)]);
   const facets = facetsOf(
     scoped.map(({ item }) => item),
@@ -588,7 +600,7 @@ export function buildInbox(
   const cards = new Map<string, Card[]>(groups.map((group) => [group.id, []]));
   let total = 0;
   const put = (item: FilterItem, card: Card) => {
-    const group = firstGroup(groups, item, viewer);
+    const group = firstGroup(groups, item, ctx);
     if (!group) return;
     cards.get(group.id)!.push(card);
     total += 1;

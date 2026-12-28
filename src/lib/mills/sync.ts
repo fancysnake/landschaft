@@ -3,6 +3,7 @@ import type { SyncStore } from "../pacts/db";
 import type { CiBranch, Forge, IssuesPage, PageOptions } from "../pacts/forge";
 import type { SyncRequest } from "../pacts/web";
 
+import { DAY_MS } from "../pacts/filter";
 import { type CiJob, type Issue, type IssueRef, keyOf } from "../pacts/issues";
 import {
   InvalidError,
@@ -32,8 +33,6 @@ export interface SyncDeps {
 /** The longest window any dashboard shows closed items for, in days; what the cache must hold. */
 export const closedDays = (config: { dashboards: Pick<Dashboard, "closedDays">[] }): number =>
   Math.max(0, ...config.dashboards.map((dashboard) => dashboard.closedDays));
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The earliest close time, in ms, a window of `days` back from `now` keeps; Infinity for 0. */
 export const closedSince = (days: number, now: Date): number =>

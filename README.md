@@ -131,6 +131,11 @@ repos after `repo:` and users after `user:`, `author:` and `assignee:`.
     cards show the `PR open` pill too. It also picks CI jobs whose branch an open PR comes
     from, or a closed one with no push since. That closed PR makes the job `is:closed`.
   - Failed CI jobs: `is:ci-job`, `job:` and `branch:`.
+  - Age: `created:<7d` picks issues and PRs created less than 7 days ago, `created:>2w` those
+    created 2 weeks ago or earlier. The number counts days (`d`) or weeks (`w`) of 24 hours
+    back from now. The columns `created:>2w`, `created:>7d created:<2w` and `created:<7d`
+    sort a board by age, each item in one column. A failed CI job counts as created when it
+    failed.
 - Labels a filter asks for (outside a `-`), the dashboard's included, are hidden on cards.
 - The term **`other`** holds for issues no swimlane above, or no column to the right,
   matched, so order matters. Alone it makes the bottom swimlane or the leftmost column the
