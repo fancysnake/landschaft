@@ -74,6 +74,25 @@ describe("Db migration", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
+  it("adds the assignees column to the cached CI jobs, which keep no assignees", () => {
+    const dir = mkdtempSync(join(tmpdir(), "landschaft-db-"));
+    const file = join(dir, "old.db");
+    const first = new Db(file);
+    first.setCiJobs(REPO, [makeJob({ name: "test" })]);
+    first.close();
+    const raw = new DatabaseSync(file);
+    raw.exec("ALTER TABLE ci_jobs DROP COLUMN assignees_json");
+    raw.close();
+
+    const db = new Db(file);
+    expect(db.listCiJobs([REPO])).toEqual([makeJob({ name: "test" })]);
+    const assigned = makeJob({ name: "lint", assignees: [{ login: "cy", avatarUrl: "a.png" }] });
+    db.setCiJobs(REPO, [assigned]);
+    expect(db.listCiJobs([REPO])).toEqual([assigned]);
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
   it("drops cached statuses that are not PR status labels", () => {
     const dir = mkdtempSync(join(tmpdir(), "landschaft-db-"));
     const file = join(dir, "old.db");

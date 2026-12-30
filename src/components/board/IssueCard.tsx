@@ -1,4 +1,6 @@
-import type { LabelRef } from "../../lib/pacts/issues";
+import type { ReactNode } from "react";
+
+import type { Assignee, LabelRef } from "../../lib/pacts/issues";
 import type { PullStatusLabel } from "../../lib/pacts/status";
 import type { Card, CiJobCard, IssueItemCard } from "../../lib/pacts/views";
 
@@ -49,6 +51,28 @@ function Age({ verb, at }: { verb: string; at: string }) {
   );
 }
 
+/** The time of a card with the avatars of its assignees, at the end of its row. */
+function Trailer({ assignees, children }: { assignees: Assignee[]; children: ReactNode }) {
+  return (
+    <span className="ml-auto flex items-center gap-1.5">
+      {children}
+      {assignees.length > 0 && (
+        <span className="flex -space-x-1.5">
+          {assignees.map((assignee) => (
+            <img
+              key={assignee.login}
+              src={assignee.avatarUrl}
+              alt={assignee.login}
+              title={assignee.login}
+              className="h-5 w-5 rounded-full bg-neutral-200 ring-2 ring-white"
+            />
+          ))}
+        </span>
+      )}
+    </span>
+  );
+}
+
 function CiJobItem({ card, showRepo }: { card: CiJobCard; showRepo: boolean }) {
   return (
     <article className={card.state === "CLOSED" ? closedCard : cardClass("border-l-orange-500")}>
@@ -73,9 +97,9 @@ function CiJobItem({ card, showRepo }: { card: CiJobCard; showRepo: boolean }) {
         )}
         {card.state === "CLOSED" && <span className={`pill ${TONE.neutral}`}>closed</span>}
         <Labels labels={card.labels} />
-        <span className="ml-auto">
+        <Trailer assignees={card.assignees}>
           <Age verb="failed" at={card.failedAt} />
-        </span>
+        </Trailer>
       </div>
     </article>
   );
@@ -153,22 +177,9 @@ function IssueCard({ card, showRepo }: { card: IssueItemCard; showRepo: boolean 
           </span>
         )}
         <Labels labels={card.labels} />
-        <span className="ml-auto flex items-center gap-1.5">
+        <Trailer assignees={card.assignees}>
           <Age verb="updated" at={card.updatedAt} />
-          {card.assignees.length > 0 && (
-            <span className="flex -space-x-1.5">
-              {card.assignees.map((assignee) => (
-                <img
-                  key={assignee.login}
-                  src={assignee.avatarUrl}
-                  alt={assignee.login}
-                  title={assignee.login}
-                  className="h-5 w-5 rounded-full bg-neutral-200 ring-2 ring-white"
-                />
-              ))}
-            </span>
-          )}
-        </span>
+        </Trailer>
       </div>
       {card.progress && (
         <div

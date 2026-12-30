@@ -118,14 +118,14 @@ type JobItem = Omit<FilterItem, "kind" | "labels"> & { kind: "ci-job"; labels: L
 
 /**
  * A failed CI job as filters see it: closed when its PR is, the labels of its open PR in `byKey`,
- * no assignees or links, never blocked.
+ * no links, never blocked.
  */
 const jobItem = (job: CiJob, byKey: Map<string, Issue>): JobItem => ({
   kind: "ci-job",
   state: job.pr?.closedAt ? "CLOSED" : "OPEN",
   repo: job.repo,
   authors: job.authors,
-  assignees: [],
+  assignees: job.assignees,
   reviewers: [],
   labels:
     [job.pr && byKey.get(issueKey(job.repo, job.pr.number))].find((pr) => pr?.state === "OPEN")
@@ -153,6 +153,7 @@ const jobCard = (job: CiJob, state: IssueState, labels: LabelRef[]): CiJobCard =
   name: job.name,
   url: job.url,
   failedAt: job.failedAt,
+  assignees: job.assignees,
   pr: job.pr,
   labels,
 });

@@ -91,7 +91,9 @@ export function keyOf({ repo, number }: IssueRef): string {
 /**
  * A check run or commit status that failed on an unmerged branch's head commit. `authors` are
  * those of the branch's commits ahead of the default branch, or of its last three on the default
- * branch or one without a merge base; a board shows the job when one of them is a global user.
+ * branch or one without a merge base, plus the author of the open PR from the branch and, on
+ * GitLab, the user who started the pipeline. `assignees` are those of that open PR. A board
+ * shows the job when an author or assignee is a global user.
  */
 export interface CiJob {
   repo: string;
@@ -102,6 +104,7 @@ export interface CiJob {
   url: string;
   failedAt: string;
   authors: string[];
+  assignees: Assignee[];
   /**
    * The open PR from the branch, else the closed one its head commit ran for; `closedAt` is null
    * for the open one.

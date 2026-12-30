@@ -16,8 +16,12 @@ The format is based on [Keep a Changelog], and this project adheres to
 
 ### Changed
 
-- GitLab: a merge request assigned to you counts as yours. The failed pipeline jobs of the branch
-  show for the assignees.
+- GitLab: a merge request assigned to you counts as yours.
+- A failed CI job card belongs to the assignees of the open PR from its branch, on GitHub and
+  GitLab: `assignee:` and `user:` match them, the card shows their avatars, and the assignee
+  filter shows their jobs. It hid every job before.
+- GitHub: `author:` and `user:` match a failed CI job by the author of the open PR from its
+  branch too, as on GitLab.
 - An assignee's comment answers a review thread for `is:unanswered`, on GitHub and GitLab.
 - A PR you are assigned to and review carries no `review` pill, on GitHub too.
 

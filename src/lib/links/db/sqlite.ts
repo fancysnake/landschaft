@@ -128,6 +128,7 @@ interface CiJobRow {
   url: string;
   failed_at: string;
   authors_json: string;
+  assignees_json: string;
   pr_json: string | null;
 }
 
@@ -227,7 +228,7 @@ export class Db implements SyncStore, ViewStore {
     this.migrate();
   }
 
-  private columns(table: "issues" | "sync_state"): Set<string> {
+  private columns(table: "issues" | "sync_state" | "ci_jobs"): Set<string> {
     const rows = this.db.prepare(`PRAGMA table_info(${table})`).all() as unknown as {
       name: string;
     }[];
@@ -245,6 +246,10 @@ export class Db implements SyncStore, ViewStore {
       // A database without the column predates GitLab, so GitHub filled it.
       this.db.exec("ALTER TABLE sync_state ADD COLUMN backend TEXT");
       this.db.exec("UPDATE sync_state SET backend = 'github'");
+    }
+    if (!this.columns("ci_jobs").has("assignees_json")) {
+      // Each sync rewrites a repo's jobs, so the next one fills the column.
+      this.db.exec("ALTER TABLE ci_jobs ADD COLUMN assignees_json TEXT NOT NULL DEFAULT '[]'");
     }
     const columns = this.columns("issues");
     const missing = ADDED_COLUMNS.filter(([name]) => !columns.has(name));
@@ -412,7 +417,7 @@ export class Db implements SyncStore, ViewStore {
   /** Replaces the failed CI jobs of one repo. */
   setCiJobs(repo: string, jobs: CiJob[]): void {
     const insert = this.db.prepare(
-      "INSERT INTO ci_jobs (repo, branch, workflow, name, url, failed_at, authors_json, pr_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO ci_jobs (repo, branch, workflow, name, url, failed_at, authors_json, assignees_json, pr_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     );
     this.transaction(() => {
       this.db.prepare("DELETE FROM ci_jobs WHERE repo = ?").run(repo);
@@ -425,6 +430,7 @@ export class Db implements SyncStore, ViewStore {
           job.url,
           job.failedAt,
           JSON.stringify(job.authors),
+          JSON.stringify(job.assignees),
           job.pr && JSON.stringify(job.pr),
         );
       }
@@ -448,6 +454,7 @@ export class Db implements SyncStore, ViewStore {
       url: row.url,
       failedAt: row.failed_at,
       authors: JSON.parse(row.authors_json) as string[],
+      assignees: JSON.parse(row.assignees_json) as Assignee[],
       pr: row.pr_json === null ? null : (JSON.parse(row.pr_json) as CiJob["pr"]),
     }));
   }
