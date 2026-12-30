@@ -1,6 +1,6 @@
 import type { CiBranch, CiBranchesPage, CiJobsPage } from "../../../pacts/forge";
 import type { CiJob } from "../../../pacts/issues";
-import type { PageInfo } from "../page";
+import type { Cursored, PageInfo } from "../page";
 import type { GitlabClient } from "./client";
 
 import { found, OWNER_FIELDS, ownerNames, type State, type User } from "./merge-requests";
@@ -25,7 +25,7 @@ export async function fetchCiBranchesPage(
   gitlab: GitlabClient,
   repo: string,
   after: string | null,
-): Promise<CiBranchesPage> {
+): Promise<Cursored<CiBranchesPage>> {
   const { data, rateRemaining } = await gitlab.gql<{
     project: { pipelines: { pageInfo: PageInfo; nodes: { ref: string | null }[] } } | null;
   }>(CI_BRANCHES_QUERY, { path: repo, after });

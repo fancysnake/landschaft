@@ -9,6 +9,7 @@ import type {
 import type { GitlabClient } from "./client";
 
 import { batched } from "../batched";
+import { paged } from "../page";
 import { fetchCiBranchesPage, fetchCiJobs } from "./ci";
 import { fetchLabels, fetchMergeRequestsPage, fetchStatuses, fetchViewer } from "./merge-requests";
 
@@ -23,26 +24,22 @@ const CI_BATCH = 5;
 export class GitlabForge implements Forge {
   constructor(private readonly gitlab: GitlabClient) {}
 
-  async issuesPage(): Promise<IssuesPage> {
-    return { issues: [], hasNextPage: false, endCursor: null, rateRemaining: null };
-  }
+  async *issues(): AsyncGenerator<IssuesPage> {}
 
-  pullsPage(repo: string, options: PageOptions) {
-    return fetchMergeRequestsPage(this.gitlab, repo, options);
+  pulls(repo: string, options: PageOptions) {
+    return paged((after) => fetchMergeRequestsPage(this.gitlab, repo, options, after));
   }
 
   async *issuesByNumber(): AsyncGenerator<IssuesByNumberPage> {}
 
-  async relationsPage(): Promise<RelationsPage> {
-    return { relations: [], hasNextPage: false, endCursor: null, rateRemaining: null };
-  }
+  async *relations(): AsyncGenerator<RelationsPage> {}
 
   pullStatuses(repo: string, numbers: number[]) {
     return batched(numbers, STATUS_BATCH, (batch) => fetchStatuses(this.gitlab, repo, batch));
   }
 
-  ciBranchesPage(repo: string, after: string | null) {
-    return fetchCiBranchesPage(this.gitlab, repo, after);
+  ciBranches(repo: string) {
+    return paged((after) => fetchCiBranchesPage(this.gitlab, repo, after));
   }
 
   ciJobs(repo: string, branches: CiBranch[]) {

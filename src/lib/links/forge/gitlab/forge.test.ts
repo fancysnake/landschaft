@@ -8,7 +8,8 @@ describe("GitlabForge", () => {
     const { gitlab, requests } = fakeGitlab();
     const forge = new GitlabForge(gitlab);
 
-    await expect(forge.issuesPage()).resolves.toMatchObject({ issues: [], hasNextPage: false });
+    await expect(Array.fromAsync(forge.issues())).resolves.toEqual([]);
+    await expect(Array.fromAsync(forge.relations())).resolves.toEqual([]);
 
     expect(requests).toEqual([]);
   });

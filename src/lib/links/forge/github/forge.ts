@@ -2,6 +2,7 @@ import type { CiBranch, Forge, PageOptions } from "../../../pacts/forge";
 import type { GithubClient } from "./client";
 
 import { batched } from "../batched";
+import { paged } from "../page";
 import { fetchCiBranchesPage, fetchCiJobs } from "./ci";
 import {
   fetchIssuesByNumber,
@@ -24,28 +25,28 @@ const CI_BATCH = 20;
 export class GithubForge implements Forge {
   constructor(private readonly gh: GithubClient) {}
 
-  issuesPage(repo: string, options: PageOptions) {
-    return fetchIssuesPage(this.gh, repo, options);
+  issues(repo: string, options: PageOptions) {
+    return paged((after) => fetchIssuesPage(this.gh, repo, options, after));
   }
 
-  pullsPage(repo: string, options: PageOptions) {
-    return fetchPullsPage(this.gh, repo, options);
+  pulls(repo: string, options: PageOptions) {
+    return paged((after) => fetchPullsPage(this.gh, repo, options, after));
   }
 
   issuesByNumber(repo: string, numbers: number[]) {
     return batched(numbers, ISSUE_BATCH, (batch) => fetchIssuesByNumber(this.gh, repo, batch));
   }
 
-  relationsPage(repo: string, after: string | null) {
-    return fetchRelationsPage(this.gh, repo, after);
+  relations(repo: string) {
+    return paged((after) => fetchRelationsPage(this.gh, repo, after));
   }
 
   pullStatuses(repo: string, numbers: number[]) {
     return batched(numbers, STATUS_BATCH, (batch) => fetchPullStatuses(this.gh, repo, batch));
   }
 
-  ciBranchesPage(repo: string, after: string | null) {
-    return fetchCiBranchesPage(this.gh, repo, after);
+  ciBranches(repo: string) {
+    return paged((after) => fetchCiBranchesPage(this.gh, repo, after));
   }
 
   ciJobs(repo: string, branches: CiBranch[]) {

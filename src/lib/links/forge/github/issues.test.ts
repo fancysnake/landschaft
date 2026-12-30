@@ -272,11 +272,15 @@ describe("fetchRelationsPage", () => {
 describe("fetchIssuesPage", () => {
   it("maps a page of issues and passes pagination variables", async () => {
     const { gh, requests } = fakeGithub(connection("issues", [node], true));
-    const page = await fetchIssuesPage(gh, "acme/app", {
-      since: "2026-01-01T00:00:00Z",
-      states: "all",
-      after: "c1",
-    });
+    const page = await fetchIssuesPage(
+      gh,
+      "acme/app",
+      {
+        since: "2026-01-01T00:00:00Z",
+        states: "all",
+      },
+      "c1",
+    );
     expect(page).toMatchObject({ hasNextPage: true, endCursor: "c2", rateRemaining: 4900 });
     expect(page.issues[0]?.number).toBe(12);
     expect(requests[0]?.variables).toEqual({
@@ -290,14 +294,14 @@ describe("fetchIssuesPage", () => {
 
   it("asks for GitHub's maximum of 50 blockers", async () => {
     const { gh, requests } = fakeGithub(connection("issues", []));
-    await fetchIssuesPage(gh, "acme/app", { since: null, states: "all", after: null });
+    await fetchIssuesPage(gh, "acme/app", { since: null, states: "all" }, null);
     expect(requests[0]?.query).toContain("blockedBy(first: 50)");
   });
 
   it("fails clearly when the repository is not accessible", async () => {
     const { gh } = fakeGithub({ data: { rateLimit: { remaining: 1 }, repository: null } });
     await expect(
-      fetchIssuesPage(gh, "acme/gone", { since: null, states: "all", after: null }),
+      fetchIssuesPage(gh, "acme/gone", { since: null, states: "all" }, null),
     ).rejects.toThrow(/not found/);
   });
 
@@ -307,7 +311,7 @@ describe("fetchIssuesPage", () => {
     ["all", null],
   ] as const)("asks for %s issues as %j", async (states, expected) => {
     const { gh, requests } = fakeGithub(connection("issues", []));
-    await fetchIssuesPage(gh, "acme/app", { since: null, states, after: null });
+    await fetchIssuesPage(gh, "acme/app", { since: null, states }, null);
     expect(requests[0]?.variables).toMatchObject({ states: expected });
   });
 });
@@ -345,7 +349,7 @@ describe("fetchPullsPage", () => {
     ["all", null],
   ] as const)("asks for %s pull requests as %j", async (states, expected) => {
     const { gh, requests } = fakeGithub(connection("pullRequests", []));
-    await fetchPullsPage(gh, "acme/app", { since: null, states, after: "c1" });
+    await fetchPullsPage(gh, "acme/app", { since: null, states }, "c1");
     expect(requests[0]?.variables).toEqual({
       owner: "acme",
       name: "app",
@@ -357,11 +361,15 @@ describe("fetchPullsPage", () => {
   it("keeps the PRs updated since the cutoff and stops paging at the first older one", async () => {
     const nodes = [pullNode(20, "2026-05-01T11:30:00Z"), pullNode(21, "2026-04-01T00:00:00Z")];
     const { gh } = fakeGithub(connection("pullRequests", nodes, true));
-    const page = await fetchPullsPage(gh, "acme/app", {
-      since: "2026-05-01T10:58:00Z",
-      states: "all",
-      after: null,
-    });
+    const page = await fetchPullsPage(
+      gh,
+      "acme/app",
+      {
+        since: "2026-05-01T10:58:00Z",
+        states: "all",
+      },
+      null,
+    );
     expect(page.issues.map((issue) => issue.number)).toEqual([20]);
     expect(page).toMatchObject({ hasNextPage: false, rateRemaining: 4900 });
   });
@@ -370,7 +378,7 @@ describe("fetchPullsPage", () => {
     const { gh } = fakeGithub(
       connection("pullRequests", [pullNode(20, "2026-03-01T00:00:00Z")], true),
     );
-    const page = await fetchPullsPage(gh, "acme/app", { since: null, states: "all", after: null });
+    const page = await fetchPullsPage(gh, "acme/app", { since: null, states: "all" }, null);
     expect(page).toMatchObject({ hasNextPage: true, endCursor: "c2" });
     expect(page.issues).toHaveLength(1);
   });
