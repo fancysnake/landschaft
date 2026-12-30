@@ -211,7 +211,7 @@ export interface FilterItem {
   /** A CI job's is always OPEN. */
   state: IssueState;
   repo: string;
-  /** An issue's or PR's author; a CI job's commit authors (see `CiJob`). */
+  /** An issue's or PR's author; a CI job's authors (see `CiJob`). */
   authors: string[];
   assignees: { login: string }[];
   /** See `Issue.reviewers`; empty for a CI job. */

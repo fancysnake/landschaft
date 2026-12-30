@@ -30,8 +30,14 @@ const checkRun = (
   completedAt: startedAt,
   checkSuite: { workflowRun: workflow === null ? null : { workflow: { name: workflow } } },
 });
+const openPull = {
+  number: 4,
+  url: "https://github.com/acme/app/pull/4",
+  author: { login: "ann" },
+  assignees: { nodes: [] },
+};
 const branch = (contexts: CiContext[], history = commits("ann")): CiBranchNode => ({
-  associatedPullRequests: { nodes: [{ number: 4, url: "https://github.com/acme/app/pull/4" }] },
+  associatedPullRequests: { nodes: [openPull] },
   mergedPullRequests: { nodes: [] },
   closedPullRequests: { nodes: [] },
   target: {
@@ -93,7 +99,27 @@ describe("toCiJobs", () => {
       repo: "acme/app",
       branch: "feat/x",
       failedAt: "2026-05-01T00:00:00Z",
-      pr: { number: 4 },
+      pr: { number: 4, url: "https://github.com/acme/app/pull/4", closedAt: null },
+    });
+  });
+
+  it("adds the open PR's author to the authors, and gives its assignees", () => {
+    const cy = { login: "cy", avatarUrl: "https://avatars/cy" };
+    const head = branch([checkRun("test", "FAILURE")]);
+    const assigned = {
+      ...head,
+      associatedPullRequests: {
+        nodes: [{ ...openPull, author: { login: "bob" }, assignees: { nodes: [cy] } }],
+      },
+    };
+    expect(toCiJobs("acme/app", "x", assigned, null)[0]).toEqual(
+      expect.objectContaining({ authors: ["ann", "bob"], assignees: [cy] }),
+    );
+    const deleted = { ...head, associatedPullRequests: { nodes: [{ ...openPull, author: null }] } };
+    expect(toCiJobs("acme/app", "x", deleted, null)[0]?.authors).toEqual(["ann"]);
+    expect(toCiJobs("acme/app", "x", closed("abc"), null)[0]).toMatchObject({
+      authors: ["ann"],
+      assignees: [],
     });
   });
 
@@ -159,7 +185,10 @@ describe("toCiJobs", () => {
   });
 
   it("takes the authors of the commits ahead, else of the last three", () => {
-    const head = branch([checkRun("test", "FAILURE")], commits("ann", "bob"));
+    const head = {
+      ...branch([checkRun("test", "FAILURE")], commits("ann", "bob")),
+      associatedPullRequests: { nodes: [] },
+    };
     const ahead = base(1, commits("renovate[bot]", null));
     expect(toCiJobs("acme/app", "x", head, ahead)[0]?.authors).toEqual(["renovate"]);
     expect(toCiJobs("acme/app", "main", head, base(0))[0]?.authors).toEqual(["ann", "bob"]);

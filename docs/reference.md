@@ -102,14 +102,18 @@ branch sits untouched.
 Every branch counts, but a dashboard shows its jobs only when the branch is one of the global
 users': one of them authored a commit the branch has on top of the default branch, or, with
 nothing on top, one of its last three commits. A branch with nothing but a bot's commit on
-top of main stays off. `author:` and `user:` match those commit authors.
+top of main stays off, unless a global user authored or is assigned to the open PR from
+that branch: a job also shows for the author and the assignees of that PR. `author:` matches the commit authors and the PR's author, `assignee:`
+matches the PR's assignees, and `user:` matches them all. The card shows the assignees'
+avatars.
 
 `is:ci-job` picks the jobs, `job:` and `branch:` match job and branch names (any case,
 `a|b` for either), and `has:pr` holds when the job has that PR. A job carries
 that PR's labels: the card shows them, and `label:` and the label filter match them. A catch-all
 swimlane, column or inbox group takes jobs like any other item; `-is:ci-job` in a dashboard's
 filter keeps them off it. The search box matches job and branch names, and the CI job filter
-picks jobs by name and hides issues; the assignee and type filters hide jobs.
+picks jobs by name and hides issues. The assignee filter keeps the jobs of that assignee; the
+type filter hides jobs.
 
 Each sync first reads the head commit status of every branch, then fetches jobs and commit
 authors for the failing ones and the default branch alone. That status leaves out scheduled

@@ -1,12 +1,15 @@
 import type { IssuesPage, PageOptions, PullStatusPage } from "../../../pacts/forge";
-import type { FetchedIssue, LabelDef, PullStatus } from "../../../pacts/issues";
+import type { Assignee, FetchedIssue, LabelDef, PullStatus } from "../../../pacts/issues";
 import type { Cursored, PageInfo } from "../page";
 
 import { PULL_STATUS_NAMES, type PullStatusLabel } from "../../../pacts/status";
 import { type GitlabClient, GitlabError } from "./client";
 
+/** The GraphQL fields of a merge request's assignees, avatars included. */
+export const ASSIGNEES = "assignees(first: 10) { nodes { username avatarUrl } }";
+
 /** The GraphQL fields that name who owns a merge request: its author and assignees. */
-export const OWNER_FIELDS = "author { username } assignees(first: 10) { nodes { username } }";
+export const OWNER_FIELDS = `author { username } ${ASSIGNEES}`;
 
 /** The usernames of a merge request's author and assignees; a deleted author has none. */
 export function ownerNames(mr: { author: User | null; assignees: { nodes: User[] } }): string[] {
@@ -16,6 +19,15 @@ export function ownerNames(mr: { author: User | null; assignees: { nodes: User[]
 export interface User {
   username: string;
 }
+
+export interface AssigneeNode extends User {
+  avatarUrl: string | null;
+}
+
+export const toAssignee = (gitlab: GitlabClient, user: AssigneeNode): Assignee => ({
+  login: user.username,
+  avatarUrl: user.avatarUrl === null ? "" : gitlab.absolute(user.avatarUrl),
+});
 
 /** `locked` is a merge request in the middle of its merge. */
 export type State = "opened" | "locked" | "closed" | "merged";
@@ -32,7 +44,7 @@ export interface MergeRequestNode {
   closedAt: string | null;
   author: User | null;
   labels: { nodes: { title: string; color: string }[] };
-  assignees: { nodes: { username: string; avatarUrl: string | null }[] };
+  assignees: { nodes: AssigneeNode[] };
   reviewers: { nodes: User[] };
 }
 
@@ -46,7 +58,7 @@ query MergeRequests($path: ID!, $state: MergeRequestState, $updatedAfter: Time, 
         id iid title state webUrl createdAt updatedAt mergedAt closedAt
         author { username }
         labels(first: 50) { nodes { title color } }
-        assignees(first: 10) { nodes { username avatarUrl } }
+        ${ASSIGNEES}
         reviewers(first: 20) { nodes { username } }
       }
     }
@@ -75,10 +87,7 @@ export function toPull(gitlab: GitlabClient, repo: string, node: MergeRequestNod
     updatedAt: node.updatedAt,
     closedAt: closed ? (node.mergedAt ?? node.closedAt ?? node.updatedAt) : null,
     labels: node.labels.nodes.map((label) => ({ name: label.title, color: hex(label.color) })),
-    assignees: node.assignees.nodes.map((user) => ({
-      login: user.username,
-      avatarUrl: user.avatarUrl === null ? "" : gitlab.absolute(user.avatarUrl),
-    })),
+    assignees: node.assignees.nodes.map((user) => toAssignee(gitlab, user)),
     parent: null,
     subIssues: { total: 0, completed: 0, percent: 0 },
     blockedBy: [],

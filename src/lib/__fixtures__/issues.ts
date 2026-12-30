@@ -78,6 +78,7 @@ export function makeJob(overrides: Partial<CiJob> & { name: string }): CiJob {
     url: `https://github.com/${REPO}/actions/runs/1`,
     failedAt: "2026-02-15T00:00:00Z",
     authors: ["ann"],
+    assignees: [],
     pr: null,
     ...overrides,
   };

@@ -1068,7 +1068,12 @@ describe("buildBoard", () => {
 
 const jobs = [
   makeJob({ name: "test" }),
-  makeJob({ name: "lint", branch: "fix/y", authors: ["bob"] }),
+  makeJob({
+    name: "lint",
+    branch: "fix/y",
+    authors: ["bob"],
+    assignees: [{ login: "cy", avatarUrl: "https://avatars/cy" }],
+  }),
 ];
 /** Names of the job cards in the catch-all cell under `query`. */
 const shownJobs = (query: Filters, hidden: string[] = []) =>
@@ -1108,11 +1113,35 @@ describe("CI jobs", () => {
     expect(buildBoard(snapshot([], jobs), scoped, EVERYONE).total).toBe(0);
   });
 
-  it("matches the text filter on job and branch names, and no other filter", () => {
+  it("matches the text filter on job and branch names", () => {
     expect(shownJobs({ q: "FIX/" })).toEqual(["lint"]);
     expect(shownJobs({ q: "test" })).toEqual(["test"]);
-    expect(shownJobs({ assignee: "bob" })).toEqual([]);
     expect(shownJobs({}, [REPO])).toEqual([]);
+  });
+
+  it("takes the PR's assignees as assignees, not as authors", () => {
+    const matching = (filter: string) =>
+      buildBoard(snapshot([], jobs), { ...DASHBOARD, filter }, EVERYONE).cells[
+        cell("rest", "todo")
+      ]?.map(numberOf);
+    expect(matching("assignee:cy")).toEqual(["lint"]);
+    expect(matching("user:cy")).toEqual(["lint"]);
+    expect(matching("author:cy")).toEqual([]);
+    expect(matching("assignee:bob")).toEqual([]);
+    const mine = buildBoard(snapshot([], jobs), DASHBOARD, {
+      ...EVERYONE,
+      users: ["@me"],
+      viewer: "cy",
+    });
+    expect(mine.cells[cell("rest", "todo")]).toMatchObject([
+      { name: "lint", assignees: [{ login: "cy", avatarUrl: "https://avatars/cy" }] },
+    ]);
+  });
+
+  it("shows an assignee's jobs under the assignee filter, and offers the assignee", () => {
+    expect(shownJobs({ assignee: "cy" })).toEqual(["lint"]);
+    expect(shownJobs({ assignee: "bob" })).toEqual([]);
+    expect(buildBoard(snapshot([], jobs), DASHBOARD, EVERYONE).assignees).toEqual(["cy"]);
   });
 
   it("filters by job name in any case, which hides every issue, and lists the names", () => {

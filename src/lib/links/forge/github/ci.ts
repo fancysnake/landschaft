@@ -1,5 +1,5 @@
 import type { CiBranch, CiBranchesPage, CiJobsPage } from "../../../pacts/forge";
-import type { CiJob } from "../../../pacts/issues";
+import type { Assignee, CiJob } from "../../../pacts/issues";
 import type { Cursored, PageInfo } from "../page";
 
 import { ciJobKey } from "../../../pacts/issues";
@@ -95,7 +95,14 @@ interface CommitAuthors {
 }
 
 export interface CiBranchNode {
-  associatedPullRequests: { nodes: { number: number; url: string }[] };
+  associatedPullRequests: {
+    nodes: {
+      number: number;
+      url: string;
+      author: Login | null;
+      assignees: { nodes: Assignee[] };
+    }[];
+  };
   mergedPullRequests: { nodes: { headRefOid: string }[] };
   closedPullRequests: {
     nodes: { number: number; url: string; closedAt: string; headRefOid: string }[];
@@ -122,13 +129,10 @@ export interface DefaultBranchNode {
 }
 
 /** Logins behind `commits`, without the `[bot]` suffix that issue authors lack too. */
-const loginsOf = (commits: CommitAuthors): string[] => [
-  ...new Set(
-    commits.nodes.flatMap(({ author }) =>
-      author?.user ? [author.user.login.replace(/\[bot\]$/i, "")] : [],
-    ),
-  ),
-];
+const loginsOf = (commits: CommitAuthors): string[] =>
+  commits.nodes.flatMap(({ author }) =>
+    author?.user ? [author.user.login.replace(/\[bot\]$/i, "")] : [],
+  );
 
 /** One rollup entry as a run of its job: whether it failed, when it started, and what it ran. */
 interface Run {
@@ -138,7 +142,7 @@ interface Run {
 }
 
 /** What every job on a branch's head commit shares. */
-type HeadOf = Pick<CiJob, "repo" | "branch" | "authors" | "pr">;
+type HeadOf = Pick<CiJob, "repo" | "branch" | "authors" | "assignees" | "pr">;
 
 /**
  * `check` as a run on the head commit at `commitUrl`; null for a check run that has not
@@ -199,8 +203,14 @@ export function toCiJobs(
   const head: HeadOf = {
     repo,
     branch,
-    authors: loginsOf(compare ? compare.commits : target.history),
-    pr: open ? { ...open, closedAt: null } : (closed ?? null),
+    authors: [
+      ...new Set([
+        ...loginsOf(compare ? compare.commits : target.history),
+        ...(open?.author ? [open.author.login] : []),
+      ]),
+    ],
+    assignees: open?.assignees.nodes ?? [],
+    pr: open ? { number: open.number, url: open.url, closedAt: null } : (closed ?? null),
   };
   // Also merges a job an app reports as a check run and as a commit status alike.
   const newest = new Map<string, Run>();
@@ -234,7 +244,9 @@ function ciBranchFields(index: number, suites: boolean): string {
     ? `checkSuites(last: 50) { nodes { checkRuns(first: 50) { nodes { type: __typename ${CHECK_RUN} } } } }`
     : "";
   return `${aliases.branch}: ref(qualifiedName: $ref${index}) {
-    associatedPullRequests(states: OPEN, first: 1) { nodes { number url } }
+    associatedPullRequests(states: OPEN, first: 1) { nodes {
+      number url author { login } assignees(first: 10) { nodes { login avatarUrl } }
+    } }
     mergedPullRequests: associatedPullRequests(
       states: MERGED, first: 1, orderBy: { field: CREATED_AT, direction: DESC }
     ) { nodes { headRefOid } }

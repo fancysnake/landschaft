@@ -55,6 +55,7 @@ describe("toCiJobs", () => {
         url: "https://git.example.com/group/app/-/jobs/rspec",
         failedAt: "2026-02-01T10:00:00Z",
         authors: ["ann", "bob"],
+        assignees: [],
         pr: {
           number: 12,
           url: "https://git.example.com/group/app/-/merge_requests/12",
@@ -68,13 +69,24 @@ describe("toCiJobs", () => {
     expect(jobsOf(pipeline({ user: { username: "cy" } }))[0]?.authors).toEqual(["ann", "cy"]);
   });
 
-  it("adds the assignees of the open merge request to the authors", () => {
+  it("gives the assignees of the open merge request as assignees, not as authors", () => {
     const assigned = mergeRequest({
-      assignees: { nodes: [{ username: "cy" }, { username: "bob" }] },
+      assignees: {
+        nodes: [
+          { username: "cy", avatarUrl: "/uploads/cy.png" },
+          { username: "bob", avatarUrl: null },
+        ],
+      },
     });
-    expect(jobsOf(pipeline(), [assigned])[0]?.authors).toEqual(["ann", "bob", "cy"]);
+    expect(jobsOf(pipeline(), [assigned])[0]).toMatchObject({
+      authors: ["ann", "bob"],
+      assignees: [
+        { login: "cy", avatarUrl: "https://git.example.com/uploads/cy.png" },
+        { login: "bob", avatarUrl: "" },
+      ],
+    });
     const closed = { ...assigned, state: "closed" as const };
-    expect(jobsOf(pipeline(), [closed])[0]?.authors).toEqual(["ann"]);
+    expect(jobsOf(pipeline(), [closed])[0]).toMatchObject({ authors: ["ann"], assignees: [] });
   });
 
   it("drops a job that is allowed to fail", () => {
@@ -92,7 +104,9 @@ describe("toCiJobs", () => {
   it("ignores a merge request from a fork's branch of the same name", () => {
     for (const state of ["opened", "merged", "closed"] as const) {
       const fork = mergeRequest({ state, sourceProjectId: 2 });
-      expect(jobsOf(pipeline(), [fork])).toMatchObject([{ authors: ["ann"], pr: null }]);
+      expect(jobsOf(pipeline(), [fork])).toMatchObject([
+        { authors: ["ann"], assignees: [], pr: null },
+      ]);
     }
   });
 
@@ -156,6 +170,7 @@ describe("fetchCiJobs", () => {
     expect(requests[0]?.variables).toEqual({ path: REPO, b0: "main", b1: "feature" });
     expect(requests[0]?.query).toContain("pipelines(ref: $b0, scope: BRANCHES, first: 1)");
     expect(requests[0]?.query).toContain("sourceProjectId targetProjectId");
+    expect(requests[0]?.query).toContain("assignees(first: 10) { nodes { username avatarUrl } }");
   });
 
   it("names a project the token cannot read", async () => {
