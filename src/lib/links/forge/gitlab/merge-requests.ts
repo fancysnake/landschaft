@@ -5,8 +5,11 @@ import type { Cursored, PageInfo } from "../page";
 import { PULL_STATUS_NAMES, type PullStatusLabel } from "../../../pacts/status";
 import { type GitlabClient, GitlabError } from "./client";
 
+/** The GraphQL fields of a merge request's assignees, avatars included. */
+export const ASSIGNEES = "assignees(first: 10) { nodes { username avatarUrl } }";
+
 /** The GraphQL fields that name who owns a merge request: its author and assignees. */
-export const OWNER_FIELDS = "author { username } assignees(first: 10) { nodes { username } }";
+export const OWNER_FIELDS = `author { username } ${ASSIGNEES}`;
 
 /** The usernames of a merge request's author and assignees; a deleted author has none. */
 export function ownerNames(mr: { author: User | null; assignees: { nodes: User[] } }): string[] {
@@ -16,9 +19,6 @@ export function ownerNames(mr: { author: User | null; assignees: { nodes: User[]
 export interface User {
   username: string;
 }
-
-/** The GraphQL fields of a merge request's assignees, avatars included. */
-export const ASSIGNEES = "assignees(first: 10) { nodes { username avatarUrl } }";
 
 export interface AssigneeNode extends User {
   avatarUrl: string | null;

@@ -129,13 +129,10 @@ export interface DefaultBranchNode {
 }
 
 /** Logins behind `commits`, without the `[bot]` suffix that issue authors lack too. */
-const loginsOf = (commits: CommitAuthors): string[] => [
-  ...new Set(
-    commits.nodes.flatMap(({ author }) =>
-      author?.user ? [author.user.login.replace(/\[bot\]$/i, "")] : [],
-    ),
-  ),
-];
+const loginsOf = (commits: CommitAuthors): string[] =>
+  commits.nodes.flatMap(({ author }) =>
+    author?.user ? [author.user.login.replace(/\[bot\]$/i, "")] : [],
+  );
 
 /** One rollup entry as a run of its job: whether it failed, when it started, and what it ran. */
 interface Run {

@@ -102,9 +102,10 @@ branch sits untouched.
 Every branch counts, but a dashboard shows its jobs only when the branch is one of the global
 users': one of them authored a commit the branch has on top of the default branch, or, with
 nothing on top, one of its last three commits. A branch with nothing but a bot's commit on
-top of main stays off. A job also shows for the author and the assignees of the
-open PR from its branch. `author:` matches the commit authors and the PR's author, `assignee:` matches the
-PR's assignees, and `user:` matches them all. The card shows the assignees' avatars.
+top of main stays off. A job also shows for the author and the assignees of the open PR
+from its branch. `author:` matches the commit authors and the PR's author, `assignee:`
+matches the PR's assignees, and `user:` matches them all. The card shows the assignees'
+avatars.
 
 `is:ci-job` picks the jobs, `job:` and `branch:` match job and branch names (any case,
 `a|b` for either), and `has:pr` holds when the job has that PR. A job carries

@@ -4,9 +4,9 @@ import type { Cursored, PageInfo } from "../page";
 import type { GitlabClient } from "./client";
 
 import {
-  ASSIGNEES,
   type AssigneeNode,
   found,
+  OWNER_FIELDS,
   type State,
   toAssignee,
   type User,
@@ -140,7 +140,7 @@ const ciBranchFields = (index: number) => `
     }
   } }
   m${index}: mergeRequests(sourceBranches: [$b${index}], sort: CREATED_DESC, first: 10) {
-    nodes { iid webUrl state closedAt diffHeadSha sourceProjectId targetProjectId author { username } ${ASSIGNEES} }
+    nodes { iid webUrl state closedAt diffHeadSha sourceProjectId targetProjectId ${OWNER_FIELDS} }
   }`;
 
 type CiJobsProject = Record<`p${number}`, { nodes: PipelineNode[] }> &
